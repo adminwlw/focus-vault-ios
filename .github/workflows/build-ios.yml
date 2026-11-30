@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +61,38 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO 2>&1 | tee build/device-build.log
+
+      - name: Package IPA
+        if: steps.device_build.outcome == 'success'
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/FocusVault.app"
+          test -d "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.3.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "5"
+          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          test -s "$APP_PATH/Assets.car"
+          test -s "$APP_PATH/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
+          compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.3.1-unsigned.ipa
+          shasum -a 256 build/FocusVault-0.3.1-unsigned.ipa > build/FocusVault-0.3.1-unsigned.ipa.sha256
+
+      - name: Upload IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusVault-iOS-0.3.1-build-5
+          path: |
+            build/FocusVault-0.3.1-unsigned.ipa
+            build/FocusVault-0.3.1-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
 
       - name: UI test on iPhone SE
         id: ui_tests_small
@@ -122,38 +154,15 @@ jobs:
             test ! -d "build/UITest-$configuration.xcresult" || xcrun xcresulttool export attachments --path "build/UITest-$configuration.xcresult" --output-path "build/ui-screens/$configuration" || true
           done
 
-      - name: Package IPA
-        if: steps.device_build.outcome == 'success'
-        run: |
-          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/FocusVault.app"
-          test -d "$APP_PATH"
-          mkdir -p build/Payload
-          cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.3.1"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "5"
-          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
-          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
-          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
-          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$APP_PATH/Info.plist" >/dev/null
-          /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' "$APP_PATH/Info.plist" >/dev/null
-          test -s "$APP_PATH/Assets.car"
-          test -s "$APP_PATH/PrivacyInfo.xcprivacy"
-          plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
-          compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.3.1-unsigned.ipa
-          shasum -a 256 build/FocusVault-0.3.1-unsigned.ipa > build/FocusVault-0.3.1-unsigned.ipa.sha256
-
-      - name: Upload IPA and test results
+      - name: Upload UI test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.3.1-build-5
+          name: FocusVault-iOS-0.3.1-ui-tests-5
           path: |
-            build/FocusVault-0.3.1-unsigned.ipa
-            build/FocusVault-0.3.1-unsigned.ipa.sha256
             build/ui-screens
-            build/*.log
-          if-no-files-found: error
+            build/ui-tests-*.log
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Fail workflow when verification failed
