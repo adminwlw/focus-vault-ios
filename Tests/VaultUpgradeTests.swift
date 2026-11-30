@@ -65,30 +65,6 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertNotNil(store.items[0].contentDigest)
     }
 
-    func testExistingBackupCanRestoreNewFileFormatWithoutReusingSystemIdentifiers() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = VaultStore(directory: root.appendingPathComponent("first"))
-        try store.unlock(using: CryptoBox.randomData(count: 32))
-        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("original.png")
-        let bytes = photo()
-        try bytes.write(to: source)
-        _ = try await store.importFile(source, kind: .photo, sourceIdentifier: "first-device-source")
-        let backup = try store.createBackup(password: "existing-backup-password")
-        let saved = root.appendingPathComponent("saved.focusvault")
-        try Data(contentsOf: backup).write(to: saved)
-        let second = VaultStore(directory: root.appendingPathComponent("second"))
-        try second.unlock(using: CryptoBox.randomData(count: 32))
-        defer { second.lock() }
-        try second.restoreBackup(from: saved, password: "existing-backup-password")
-        let item = try XCTUnwrap(second.items.first)
-        XCTAssertNil(item.isChunked)
-        XCTAssertNil(item.sourceIdentifier)
-        XCTAssertEqual(item.originalState, .unknown)
-        XCTAssertEqual(try second.data(for: item), bytes)
-    }
-
     func testFailedFileCommitRemovesStagedMedia() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VaultStore(directory: root)

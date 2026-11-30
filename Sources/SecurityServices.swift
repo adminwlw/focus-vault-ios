@@ -6,9 +6,7 @@ import Security
 enum AppSecurityError: LocalizedError {
     case keychain(OSStatus)
     case invalidCiphertext
-    case invalidBackup
-    case unsupportedBackup
-    case wrongPassword
+    case keyDerivationFailed
 
     var errorDescription: String? {
         switch self {
@@ -16,12 +14,8 @@ enum AppSecurityError: LocalizedError {
             return "系统钥匙串操作失败（\(status)）。"
         case .invalidCiphertext:
             return "加密数据已损坏或无法读取。"
-        case .invalidBackup:
-            return "这不是有效的私人空间备份。"
-        case .unsupportedBackup:
-            return "此备份版本暂不受支持。"
-        case .wrongPassword:
-            return "备份密码不正确或文件已损坏。"
+        case .keyDerivationFailed:
+            return "密钥生成失败。"
         }
     }
 }
@@ -114,7 +108,7 @@ enum CryptoBox {
         return Data(SHA256.hash(data: input))
     }
 
-    static func backupKey(password: String, salt: Data, iterations: Int) throws -> Data {
+    static func deriveKey(password: String, salt: Data, iterations: Int) throws -> Data {
         var derived = [UInt8](repeating: 0, count: 32)
         let status: Int32 = password.withCString { passwordPointer in
             salt.withUnsafeBytes { saltPointer in
@@ -131,55 +125,8 @@ enum CryptoBox {
                 )
             }
         }
-        guard status == kCCSuccess else { throw AppSecurityError.invalidBackup }
+        guard status == kCCSuccess else { throw AppSecurityError.keyDerivationFailed }
         return Data(derived)
-    }
-}
-
-enum BackupCodec {
-    static func encode(
-        _ payload: VaultBackupPayload,
-        password: String,
-        iterations: Int = 210_000
-    ) throws -> Data {
-        let salt = try CryptoBox.randomData(count: 16)
-        let key = try CryptoBox.backupKey(password: password, salt: salt, iterations: iterations)
-        let envelope = VaultBackupEnvelope(
-            format: "FocusVaultBackup",
-            version: 1,
-            salt: salt,
-            iterations: iterations,
-            encryptedPayload: try CryptoBox.seal(try JSONEncoder().encode(payload), using: key)
-        )
-        return try JSONEncoder().encode(envelope)
-    }
-
-    static func decode(_ data: Data, password: String) throws -> VaultBackupPayload {
-        let envelope: VaultBackupEnvelope
-        do {
-            envelope = try JSONDecoder().decode(VaultBackupEnvelope.self, from: data)
-        } catch {
-            throw AppSecurityError.invalidBackup
-        }
-        guard envelope.format == "FocusVaultBackup" else { throw AppSecurityError.invalidBackup }
-        guard envelope.version == 1 else { throw AppSecurityError.unsupportedBackup }
-        guard envelope.salt.count == 16, (1_000...1_000_000).contains(envelope.iterations) else {
-            throw AppSecurityError.invalidBackup
-        }
-        let key = try CryptoBox.backupKey(
-            password: password,
-            salt: envelope.salt,
-            iterations: envelope.iterations
-        )
-        let payloadData: Data
-        do {
-            payloadData = try CryptoBox.open(envelope.encryptedPayload, using: key)
-        } catch {
-            throw AppSecurityError.wrongPassword
-        }
-        let payload = try JSONDecoder().decode(VaultBackupPayload.self, from: payloadData)
-        guard payload.version == 1 else { throw AppSecurityError.unsupportedBackup }
-        return payload
     }
 }
 
@@ -268,7 +215,7 @@ final class VaultAuthStore: ObservableObject {
         let record = AuthRecord(
             salt: salt,
             iterations: iterations,
-            digest: try CryptoBox.backupKey(password: passcode, salt: salt, iterations: iterations)
+            digest: try CryptoBox.deriveKey(password: passcode, salt: salt, iterations: iterations)
         )
         try SecureStore.set(try CryptoBox.randomData(count: 32), account: keyAccount)
         try SecureStore.set(try JSONEncoder().encode(record), account: authAccount)
@@ -287,7 +234,7 @@ final class VaultAuthStore: ObservableObject {
 
             let candidate: Data
             if let iterations = record.iterations {
-                candidate = try CryptoBox.backupKey(password: passcode, salt: record.salt, iterations: iterations)
+                candidate = try CryptoBox.deriveKey(password: passcode, salt: record.salt, iterations: iterations)
             } else {
                 candidate = CryptoBox.legacyPasscodeDigest(passcode: passcode, salt: record.salt)
             }
@@ -327,7 +274,7 @@ final class VaultAuthStore: ObservableObject {
         let record = AuthRecord(
             salt: salt,
             iterations: iterations,
-            digest: try CryptoBox.backupKey(password: new, salt: salt, iterations: iterations)
+            digest: try CryptoBox.deriveKey(password: new, salt: salt, iterations: iterations)
         )
         try SecureStore.set(try JSONEncoder().encode(record), account: authAccount)
         UserDefaults.standard.set(hint, forKey: hintKey)
@@ -346,7 +293,7 @@ final class VaultAuthStore: ObservableObject {
         let record = AuthRecord(
             salt: salt,
             iterations: iterations,
-            digest: try CryptoBox.backupKey(password: passcode, salt: salt, iterations: iterations)
+            digest: try CryptoBox.deriveKey(password: passcode, salt: salt, iterations: iterations)
         )
         try SecureStore.set(try JSONEncoder().encode(record), account: authAccount)
     }

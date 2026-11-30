@@ -67,13 +67,13 @@ struct VaultSetupView: View {
                 } header: {
                     Text("设置密码")
                 } footer: {
-                    Text("至少 6 位数字，建议使用 8 位以上。密码无法找回，请同时保管好后续创建的加密备份。")
+                    Text("至少 6 位数字，建议使用 8 位以上。密码无法找回；卸载 App 或设备损坏后，私人媒体可能永久丢失。")
                 }
 
                 Section {
                     Label("媒体会加密保存在 App 内", systemImage: "lock.shield")
                     Label("导入是复制，系统照片原件不会自动删除", systemImage: "photo.on.rectangle")
-                    Label("卸载前需要创建加密备份", systemImage: "externaldrive")
+                    Label("卸载 App 会删除私人媒体，请先自行导出需要保留的项目", systemImage: "exclamationmark.triangle")
                     Label("日常在计时时长输入框输入完整密码并开始", systemImage: "timer")
                 }
             }

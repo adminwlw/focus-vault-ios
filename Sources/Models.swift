@@ -1,5 +1,4 @@
 import Foundation
-import UniformTypeIdentifiers
 
 enum FocusPhase: String, Codable {
     case idle
@@ -118,29 +117,9 @@ extension VaultItem {
     }
 }
 
-struct VaultBackupPayload: Codable {
-    let version: Int
-    let createdAt: Date
-    let items: [VaultItem]
-    let media: [String: Data]
-    var albums: [String]? = nil
-}
-
 struct VaultIndex: Codable {
     var version = 3
     var items: [VaultItem]
     var albums: [String]
-}
-
-struct VaultBackupEnvelope: Codable {
-    let format: String
-    let version: Int
-    let salt: Data
-    let iterations: Int
-    let encryptedPayload: Data
-}
-
-extension UTType {
-    static let focusVaultBackup = UTType(exportedAs: "com.sim360.focusvault.backup")
 }
 

@@ -91,59 +91,6 @@ final class VaultWorkflowTests: XCTestCase {
         XCTAssertTrue(store.albums.isEmpty)
     }
 
-    func testBackupPreservesEmptyAlbumsAndDoesNotOverwriteExistingItem() throws {
-        try prepare()
-        defer { cleanup() }
-        try store.createAlbum("空相册")
-        try store.importData(photo(), kind: .photo, originalName: "sample.png")
-        let url = try store.createBackup(password: "backup-password")
-        let backup = try Data(contentsOf: url)
-        try store.setFavorite([store.items[0].id], value: true)
-        try store.deleteAlbum("空相册")
-        // Repeated restore merges rather than reverting the newer local favorite state.
-        try backup.write(to: url)
-        try store.restoreBackup(from: url, password: "backup-password")
-        try store.restoreBackup(from: url, password: "backup-password")
-        XCTAssertEqual(store.items.count, 1)
-        XCTAssertTrue(store.items[0].isFavorite)
-        XCTAssertEqual(store.albums, ["空相册"])
-    }
-
-    func testInvalidBackupNeverChangesExistingFiles() throws {
-        try prepare()
-        defer { cleanup() }
-        let original = photo()
-        try store.importData(original, kind: .photo, originalName: "sample.png")
-        let local = store.items[0]
-        var missing = local
-        missing.id = UUID()
-        let payload = VaultBackupPayload(version: 1, createdAt: Date(), items: [local, missing], media: [local.id.uuidString: original])
-        let url = directory.appendingPathComponent("invalid.focusvault")
-        try BackupCodec.encode(payload, password: "backup-password", iterations: 1_000).write(to: url)
-        XCTAssertThrowsError(try store.restoreBackup(from: url, password: "backup-password"))
-        XCTAssertEqual(store.items.count, 1)
-        XCTAssertEqual(try store.data(for: local), original)
-    }
-
-    func testBackupRestoresIntoAnotherVaultWithDifferentKey() throws {
-        try prepare()
-        defer { cleanup() }
-        let original = photo()
-        try store.createAlbum("空相册")
-        try store.importData(original, kind: .photo, originalName: "sample.png", album: "生活")
-        let backup = try store.createBackup(password: "backup-password")
-        let saved = directory.appendingPathComponent("transfer.focusvault")
-        try Data(contentsOf: backup).write(to: saved)
-        let secondDirectory = directory.appendingPathComponent("other-vault")
-        let other = VaultStore(directory: secondDirectory)
-        try other.unlock(using: CryptoBox.randomData(count: 32))
-        try other.restoreBackup(from: saved, password: "backup-password")
-        XCTAssertEqual(other.activeItems.count, 1)
-        XCTAssertEqual(Set(other.albums), ["空相册", "生活"])
-        XCTAssertEqual(try other.data(for: other.items[0]), original)
-        other.lock()
-    }
-
     func testWrongKeyClearsLoadedContent() throws {
         try prepare()
         defer { cleanup() }
@@ -152,13 +99,6 @@ final class VaultWorkflowTests: XCTestCase {
         XCTAssertFalse(store.isLoaded)
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertTrue(store.albums.isEmpty)
-    }
-
-    func testBackupRejectsInvalidWorkFactorBeforeDerivation() throws {
-        let envelope = VaultBackupEnvelope(format: "FocusVaultBackup", version: 1,
-                                          salt: Data(repeating: 0, count: 16), iterations: -1,
-                                          encryptedPayload: Data())
-        XCTAssertThrowsError(try BackupCodec.decode(JSONEncoder().encode(envelope), password: "password"))
     }
 
     func testStopwatchPauseResumeLapsAndRelaunch() throws {

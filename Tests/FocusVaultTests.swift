@@ -69,11 +69,11 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertThrowsError(try CryptoBox.open(encrypted, using: wrongKey))
     }
 
-    func testBackupKeyDerivationIsDeterministic() throws {
+    func testPasscodeKeyDerivationIsDeterministic() throws {
         let salt = Data(repeating: 3, count: 16)
-        let first = try CryptoBox.backupKey(password: "backup-password", salt: salt, iterations: 1_000)
-        let second = try CryptoBox.backupKey(password: "backup-password", salt: salt, iterations: 1_000)
-        let different = try CryptoBox.backupKey(password: "different", salt: salt, iterations: 1_000)
+        let first = try CryptoBox.deriveKey(password: "passcode", salt: salt, iterations: 1_000)
+        let second = try CryptoBox.deriveKey(password: "passcode", salt: salt, iterations: 1_000)
+        let different = try CryptoBox.deriveKey(password: "different", salt: salt, iterations: 1_000)
 
         XCTAssertEqual(first.count, 32)
         XCTAssertEqual(first, second)
@@ -123,34 +123,6 @@ final class FocusVaultTests: XCTestCase {
         store.refresh()
         XCTAssertEqual(store.remainingSeconds, 75)
         store.endEarly()
-    }
-
-    func testBackupCodecRoundTripAndTamperRejection() throws {
-        let item = VaultItem(
-            id: UUID(),
-            originalName: "sample.jpg",
-            importedAt: Date(timeIntervalSince1970: 1_800_000_000),
-            capturedAt: nil,
-            mediaKind: .photo,
-            byteCount: 3,
-            albumName: "家人",
-            isFavorite: true,
-            deletedAt: nil
-        )
-        let payload = VaultBackupPayload(
-            version: 1,
-            createdAt: Date(timeIntervalSince1970: 1_800_000_000),
-            items: [item],
-            media: [item.id.uuidString: Data([1, 2, 3])]
-        )
-        let encoded = try BackupCodec.encode(payload, password: "backup-password", iterations: 1_000)
-        let decoded = try BackupCodec.decode(encoded, password: "backup-password")
-        XCTAssertEqual(decoded.items, payload.items)
-        XCTAssertEqual(decoded.media, payload.media)
-
-        var tampered = encoded
-        tampered[tampered.index(before: tampered.endIndex)] ^= 1
-        XCTAssertThrowsError(try BackupCodec.decode(tampered, password: "backup-password"))
     }
 }
 

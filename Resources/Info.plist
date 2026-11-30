@@ -45,26 +45,6 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <key>UTExportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeConformsTo</key>
-            <array>
-                <string>public.data</string>
-            </array>
-            <key>UTTypeDescription</key>
-            <string>专注计时私人空间备份</string>
-            <key>UTTypeIdentifier</key>
-            <string>com.sim360.focusvault.backup</string>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array>
-                    <string>focusvault</string>
-                </array>
-            </dict>
-        </dict>
-    </array>
 </dict>
 </plist>
 
