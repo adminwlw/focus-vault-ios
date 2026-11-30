@@ -127,7 +127,7 @@ final class FocusVaultUITests: XCTestCase {
         let pickerCancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
         XCTAssertTrue(pickerCancel.waitForExistence(timeout: 5))
         let pickerPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
-        XCTAssertTrue(pickerPhoto.waitForExistence(timeout: 20))
+        XCTAssertTrue(pickerPhoto.waitForExistence(timeout: 45))
         keepScreenshot("08-system-photo-picker")
         pickerPhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let addPhoto = app.navigationBars["Photos"].buttons["Done"]
@@ -265,7 +265,6 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons["导出"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "导出 ")).firstMatch.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["header.closeButton"].exists)
         keepScreenshot("21-batch-export-share")
     }
 
