@@ -19,11 +19,8 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: bash .github/generate-project.sh
 
       - name: Build device app without signing
         id: device_build
@@ -128,8 +125,7 @@ jobs:
       - name: Prepare Xcode project
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-          brew install xcodegen
-          xcodegen generate
+          bash .github/generate-project.sh
           mkdir -p build
       - name: Run interface tests
         run: |
