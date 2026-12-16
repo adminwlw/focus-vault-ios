@@ -36,7 +36,7 @@ final class VaultUpgradeTests: XCTestCase {
         try store.unlock(using: key)
         XCTAssertEqual(store.items[0].title, "周末")
         XCTAssertEqual(store.items[0].note, "海边散步")
-        XCTAssertEqual(store.items[0].albumName, "家人")
+        XCTAssertEqual(store.items[0].albumName, "生活")
         XCTAssertEqual(store.items[0].originalState, .kept)
         XCTAssertEqual(store.pendingOriginalItems.count, 1)
         XCTAssertEqual(try store.data(for: store.items[0]), bytes)
@@ -110,6 +110,70 @@ final class VaultUpgradeTests: XCTestCase {
         do { try await store.deleteOriginals(for: [item.id]); XCTFail("Must fail before requesting Photos authorization") }
         catch {}
         XCTAssertEqual(store.items[0].originalState, .kept)
+    }
+
+    func testOnlyCurrentVerifiedNewMediaCanRequestDeletion() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        try store.unlock(using: CryptoBox.randomData(count: 32))
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("new.png")
+        try photo().write(to: source)
+        let saved = try await store.importFile(source, kind: .photo, sourceIdentifier: "picked")
+        try photo(.red).write(to: source)
+        let other = try await store.importFile(source, kind: .photo, sourceIdentifier: "other")
+        var batch = VaultImportResult(importedIDs: [saved.id])
+        XCTAssertTrue(batch.canRequestAutomaticDeletion)
+        XCTAssertEqual(batch.targets(in: store.items), [saved.id])
+        batch.failures = ["unavailable"]
+        XCTAssertFalse(batch.canRequestAutomaticDeletion)
+        batch.mergeRetry(VaultImportResult(duplicateIDs: [other.id]))
+        XCTAssertFalse(batch.canRequestAutomaticDeletion)
+        XCTAssertEqual(batch.targets(in: store.items), [saved.id])
+        batch.duplicateIDs = []
+        batch.cancelled = true
+        XCTAssertFalse(batch.canRequestAutomaticDeletion)
+        try store.moveToTrash([saved.id])
+        XCTAssertTrue(batch.targets(in: store.items).isEmpty)
+    }
+
+    func testRetainChoiceAndCoverSurviveDuplicateAndReload() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        let key = try CryptoBox.randomData(count: 32)
+        try store.unlock(using: key)
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("cover.png")
+        try photo().write(to: source)
+        let saved = try await store.importFile(source, kind: .photo, album: "海岸", sourceIdentifier: "a")
+        try store.setCover(XCTUnwrap(store.items.first))
+        try store.keepOriginals(for: [saved.id])
+        let again = try await store.importFile(source, kind: .photo, album: "其他", sourceIdentifier: "b")
+        XCTAssertTrue(again.duplicate)
+        store.lock()
+        try store.unlock(using: key)
+        let item = try XCTUnwrap(store.items.first)
+        XCTAssertEqual(item.albumName, "海岸")
+        XCTAssertEqual(item.sourceIdentifier, "a")
+        XCTAssertEqual(item.originalState, .retained)
+        XCTAssertTrue(store.pendingOriginalItems.isEmpty)
+        XCTAssertTrue(VaultImportResult(importedIDs: [saved.id]).targets(in: store.items).isEmpty)
+        XCTAssertEqual(item.isAlbumCover, true)
+        try store.assign(item, toAlbum: "旅行")
+        XCTAssertNil(store.items[0].isAlbumCover)
+    }
+
+    func testLocalFileIsNotAnOriginalDeletionTarget() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        try store.unlock(using: CryptoBox.randomData(count: 32))
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("local.png")
+        try photo().write(to: source)
+        let saved = try await store.importFile(source, kind: .photo, fromFiles: true)
+        XCTAssertTrue(store.pendingOriginalItems.isEmpty)
+        XCTAssertTrue(VaultImportResult(importedIDs: [saved.id]).targets(in: store.items).isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
     func testVideoStartsPausedAndMuted() {

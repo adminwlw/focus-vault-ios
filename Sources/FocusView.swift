@@ -3,7 +3,9 @@ import SwiftUI
 struct FocusView: View {
     @EnvironmentObject private var store: FocusTimerStore
     @EnvironmentObject private var authStore: VaultAuthStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var vertical
+    @State private var showReminders = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var taskName = "计时"
     @State private var durationInput = "25"
@@ -11,7 +13,7 @@ struct FocusView: View {
     @AppStorage("vault-entry-practice-needed") private var entryPractice = false
     @State private var practiceError = false
     @FocusState private var focusedField: Field?
-    @ScaledMetric(relativeTo: .largeTitle) private var timerTextSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .largeTitle) private var timerTextSize: CGFloat = 74
     let onVaultUnlocked: () -> Void
 
     private enum Field: Hashable {
@@ -26,19 +28,35 @@ struct FocusView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: 22) {
                     timerDial
-                    manualTimerEditor
-                    primaryControls
-                    quickDurations
+                    HStack {
+                        Text("计时时长").font(.headline)
+                        Spacer(minLength: 4)
+                        durationField
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(minHeight: 44)
+                    if isEditable {
+                        quickDurations
+                    } else {
+                        VStack(spacing: 7) {
+                            ProgressView(value: min(1.0, max(0, store.progress)))
+                            HStack {
+                                Text(phaseLabel)
+                                Spacer()
+                                Text("已用 \(formattedTime(max(0, store.state.plannedSeconds - store.remainingSeconds)))")
+                            }.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    primaryControls.padding(.top, 8)
                 }
-                .frame(maxWidth: 560)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 36)
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 22).padding(.vertical, 18)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Sky.wash.ignoresSafeArea())
+            .toolbarBackground(.hidden, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top) {
                 if entryPractice {
@@ -55,14 +73,23 @@ struct FocusView: View {
                 }
             }
             .navigationTitle("计时器")
+            .confirmationDialog("计时结束提醒", isPresented: $showReminders, titleVisibility: .visible) {
+                Button(store.remindersEnabled ? "关闭提醒" : "开启提醒") { store.remindersEnabled.toggle() }
+                Button("取消", role: .cancel) {}
+            }
             .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showReminders = true } label: {
+                        SkySymbol(icon: store.remindersEnabled ? "bell.fill" : "bell")
+                    }.accessibilityLabel("计时结束提醒")
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     if focusedField == .duration {
                         Button("确认") { startOrUnlock() }
                             .accessibilityIdentifier("timer-confirm-input")
                     }
                     Spacer()
-                    Button("完成") { focusedField = nil }
+                    Button("完成") { discardLongInput(); focusedField = nil }
                 }
             }
             .onAppear {
@@ -70,6 +97,10 @@ struct FocusView: View {
                 lastValidMinutes = max(1, store.state.plannedSeconds / 60)
                 durationInput = String(lastValidMinutes)
             }
+            .onChange(of: scenePhase) { phase in
+                if phase == .background { discardLongInput(); focusedField = nil }
+            }
+            .onDisappear { discardLongInput() }
             .onChange(of: focusedField) { field in
                 if field == .duration,
                    durationInput == String(lastValidMinutes) {
@@ -82,85 +113,63 @@ struct FocusView: View {
         }
     }
 
-    private var timerDial: some View {
-        GeometryReader { proxy in
-            let maximumSize: CGFloat = dynamicTypeSize.isAccessibilitySize ? 236 : 270
-            let size = min(proxy.size.width, maximumSize)
-            ZStack {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.14), lineWidth: 10)
-                Circle()
-                    .trim(from: 0, to: max(0.002, store.progress))
-                    .stroke(
-                        Color.accentColor,
-                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: store.progress)
+    private func discardLongInput() {
+        if durationInput.count > 4 { durationInput = String(lastValidMinutes) }
+    }
 
-                VStack(spacing: 8) {
-                    Text(formattedTime(store.remainingSeconds))
-                        .font(.system(size: min(timerTextSize, 72), weight: .thin, design: .rounded))
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.62)
-                        .lineLimit(1)
-                    Text(phaseLabel)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .padding(22)
-            }
-            .frame(width: size, height: size)
-            .frame(maxWidth: .infinity)
+    private var dialSeconds: Int {
+        guard isEditable else { return store.remainingSeconds }
+        if let value = Int(durationInput), (1...1440).contains(value), durationInput.count <= 4 {
+            return value * 60
         }
-        .frame(height: dynamicTypeSize.isAccessibilitySize ? 236 : 270)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("剩余时间 \(formattedTime(store.remainingSeconds))，\(phaseLabel)")
+        return lastValidMinutes * 60
+    }
+
+    private var timerDial: some View {
+        let side: CGFloat = vertical == .compact ? 209 : 308
+        let fraction = isEditable ? min(1, Double(dialSeconds) / 3600) : max(0, min(1, 1 - store.progress))
+        return ZStack {
+            SkyDial(fraction: fraction)
+            VStack(spacing: 7) {
+                HStack(spacing: 4) {
+                    TextField("计时", text: $taskName)
+                        .multilineTextAlignment(.center)
+                        .submitLabel(.done)
+                        .focused($focusedField, equals: .taskName)
+                        .frame(width: 94).disabled(!isEditable)
+                        .accessibilityIdentifier("timer-name")
+                    if isEditable { Image(systemName: "pencil").font(.footnote) }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                Text(formattedTime(dialSeconds))
+                    .font(.system(size: min(timerTextSize, 76), weight: .thin, design: .rounded))
+                    .monospacedDigit().minimumScaleFactor(0.35).lineLimit(1)
+                    .accessibilityLabel("剩余时间 \(formattedTime(dialSeconds))")
+                if store.state.phase == .paused || store.state.phase == .finished {
+                    Text(phaseLabel).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: store.remindersEnabled ? "bell" : "clock")
+                        Text((store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds))).formatted(date: .omitted, time: .shortened) + " 结束")
+                    }.font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .padding(.horizontal, side < 240 ? 39 : 45)
+        }
+        .frame(maxWidth: side).aspectRatio(1, contentMode: .fit)
+        .contentShape(Circle())
         .onLongPressGesture(minimumDuration: 0.8) {
             Task {
-                if await authStore.verifyBiometrics() { onVaultUnlocked() }
+                if await authStore.verifyBiometrics() { discardLongInput(); onVaultUnlocked() }
             }
         }
         .accessibilityAction(named: Text("使用设备认证")) {
             Task {
-                if await authStore.verifyBiometrics() { onVaultUnlocked() }
+                if await authStore.verifyBiometrics() { discardLongInput(); onVaultUnlocked() }
             }
         }
-    }
-
-    private var manualTimerEditor: some View {
-        VStack(spacing: 14) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    timerFieldLabel("计时时长")
-                    Spacer()
-                    durationField
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    timerFieldLabel("计时时长")
-                    durationField
-                }
-            }
-
-            Divider()
-
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    timerFieldLabel("名称")
-                    Spacer()
-                    taskNameField
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    timerFieldLabel("名称")
-                    taskNameField
-                }
-            }
-        }
-        .padding(18)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .contain)
     }
 
     private var durationField: some View {
@@ -180,94 +189,53 @@ struct FocusView: View {
                 .onSubmit { startOrUnlock() }
                 .accessibilityIdentifier("timer-duration")
             Text("分钟")
-                .foregroundStyle(.secondary)
+            Image(systemName: "pencil").font(.footnote)
         }
+        .font(.body.weight(.semibold)).foregroundStyle(Sky.blue)
+        .contentShape(Rectangle())
+        .onTapGesture { focusedField = .duration }
         .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 220, alignment: .trailing)
-    }
-
-    private var taskNameField: some View {
-        TextField("计时", text: $taskName)
-            .multilineTextAlignment(.trailing)
-            .submitLabel(.done)
-            .focused($focusedField, equals: .taskName)
-            .frame(minWidth: 120, maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 260)
-            .disabled(!isEditable)
-            .accessibilityIdentifier("timer-name")
-    }
-
-    private func timerFieldLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.body.weight(.medium))
     }
 
     @ViewBuilder
     private var primaryControls: some View {
-        switch store.state.phase {
-        case .idle, .finished:
+        if isEditable {
             Button(action: startOrUnlock) {
                 Label(store.state.phase == .finished ? "再次计时" : "开始计时", systemImage: "play.fill")
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(SkyAction())
             .accessibilityIdentifier("timer-start")
-
-        case .running:
+        } else {
             adaptiveButtonLayout {
-                Button {
-                    store.pause()
-                } label: {
-                    Label("暂停", systemImage: "pause.fill")
-                        .frame(maxWidth: .infinity)
+                Button { store.endEarly() } label: { Label("结束", systemImage: "stop.fill") }
+                    .buttonStyle(SkyAction(primary: false))
+                if store.state.phase == .running {
+                    Button { store.pause() } label: { Label("暂停", systemImage: "pause.fill") }
+                        .buttonStyle(SkyAction())
+                } else {
+                    Button { store.resume() } label: { Label("继续", systemImage: "play.fill") }
+                        .buttonStyle(SkyAction())
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                Button(role: .destructive) {
-                    store.endEarly()
-                } label: {
-                    Text("结束").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-            }
-
-        case .paused:
-            adaptiveButtonLayout {
-                Button {
-                    store.resume()
-                } label: {
-                    Label("继续", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                Button(role: .destructive) {
-                    store.endEarly()
-                } label: {
-                    Text("结束").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
             }
         }
     }
 
     private var quickDurations: some View {
         adaptiveButtonLayout {
-            ForEach([5, 10, 30], id: \.self) { minutes in
+            ForEach([5, 10, 25, 30], id: \.self) { minutes in
+                let chosen = durationInput == String(minutes)
                 Button {
+                    focusedField = nil
                     lastValidMinutes = minutes
                     durationInput = String(minutes)
                 } label: {
-                    Text("\(minutes) 分钟")
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!isEditable)
+                    Text("\(minutes) 分钟").font(.subheadline.weight(chosen ? .semibold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(chosen ? Sky.blue : Color.primary)
+                        .background(chosen ? Sky.blue.opacity(0.09) : Sky.soft, in: RoundedRectangle(cornerRadius: 15))
+                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(chosen ? Sky.blue : Color.clear))
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -306,6 +274,7 @@ struct FocusView: View {
             return
         }
         if entryPractice {
+            discardLongInput()
             practiceError = true
             return
         }

@@ -51,7 +51,7 @@ final class VaultStore: ObservableObject {
     }
 
     var pendingOriginalItems: [VaultItem] {
-        activeItems.filter { $0.originalState != .notInLibrary && $0.originalState != .deletionSucceeded }
+        activeItems.filter { $0.originalState != .notInLibrary && $0.originalState != .deletionSucceeded && $0.originalState != .retained }
     }
 
     func unlock(using key: Data) throws {
@@ -167,7 +167,7 @@ final class VaultStore: ObservableObject {
     }
 
     func importFile(_ source: URL, kind: VaultMediaKind, album: String? = nil,
-                    sourceIdentifier: String? = nil) async throws -> (id: UUID, duplicate: Bool) {
+                    sourceIdentifier: String? = nil, fromFiles: Bool = false) async throws -> (id: UUID, duplicate: Bool) {
         guard let keyData, isLoaded else { throw ValidationError("请先解锁私人空间。") }
         let album = try album.map { try validAlbumName($0) }
         let session = sessionID
@@ -194,14 +194,9 @@ final class VaultStore: ObservableObject {
                 if let index = updated.firstIndex(where: { $0.id == candidate.id }) {
                     updated[index].contentDigest = hash
                     updated[index].deletedAt = nil
-                    if let album { updated[index].albumName = album }
-                    if let sourceIdentifier {
-                        updated[index].sourceIdentifier = sourceIdentifier
-                        updated[index].originalState = .kept
-                        updated[index].originalCheckedAt = Date()
-                    }
+                    // Restoring a duplicate never moves it or replaces its original asset identifier.
                 }
-                try commit(updated, albums: albums + (album.map { [$0] } ?? []))
+                try commit(updated, albums: albums)
                 return (candidate.id, true)
             }
         }
@@ -209,7 +204,7 @@ final class VaultStore: ObservableObject {
                              importedAt: Date(), capturedAt: info.capturedAt, mediaKind: kind,
                              byteCount: info.size, albumName: album, isFavorite: false, deletedAt: nil,
                              contentDigest: info.digest, sourceIdentifier: sourceIdentifier,
-                             originalState: sourceIdentifier == nil ? .unknown : .kept,
+                             originalState: fromFiles ? .notInLibrary : (sourceIdentifier == nil ? .unknown : .kept),
                              originalCheckedAt: Date(), videoDuration: info.duration, isChunked: true)
         let destination = mediaFileURL(for: item.id)
         do {
@@ -239,56 +234,96 @@ final class VaultStore: ObservableObject {
         return status == .authorized || status == .limited
     }
 
-    func deleteSystemAssets(localIdentifiers: [String]) async throws {
-        let session = sessionID
-        let identifiers = Array(Set(localIdentifiers))
-        guard !identifiers.isEmpty else { return }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        guard sessionID == session, isLoaded else { throw CancellationError() }
-        guard status == .authorized || status == .limited else {
-            throw ValidationError("没有照片库修改权限，系统原件已保留。")
+    func keepOriginals(for ids: Set<UUID>) throws {
+        var updated = items
+        for index in updated.indices where ids.contains(updated[index].id) && updated[index].deletedAt == nil {
+            guard updated[index].originalState != .deletionSucceeded, updated[index].originalState != .notInLibrary else { continue }
+            updated[index].originalState = .retained
+            updated[index].originalCheckedAt = Date()
         }
-        let assets = PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: nil)
-        guard assets.count == identifiers.count else {
-            throw ValidationError("部分系统原件已无法定位。为避免误删，本次没有删除任何项目。")
-        }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            PHPhotoLibrary.shared().performChanges({
-                PHAssetChangeRequest.deleteAssets(assets)
-            }) { success, error in
-                if success {
-                    continuation.resume()
-                } else {
-                    continuation.resume(throwing: error ?? ValidationError("系统未完成删除，原件已保留。"))
-                }
+        try commit(updated, albums: albums)
+    }
+
+    // A picker can return a rendered image, a transcoded video or only the still of a Live Photo.
+    // Deletion requires an exact match with a single original resource, including its full byte stream.
+    private static func matchesOriginal(_ asset: PHAsset, item: VaultItem) async throws -> Bool {
+        let resources = PHAssetResource.assetResources(for: asset)
+        guard resources.count == 1, let resource = resources.first,
+              !asset.mediaSubtypes.contains(.photoLive), asset.burstIdentifier == nil,
+              (item.mediaKind == .photo && resource.type == .photo) ||
+              (item.mediaKind == .video && resource.type == .video),
+              let expected = item.contentDigest else { return false }
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        let bytes = OriginalDigest()
+        return try await withCheckedThrowingContinuation { continuation in
+            PHAssetResourceManager.default().requestData(for: resource, options: options) { chunk in
+                bytes.append(chunk)
+            } completionHandler: { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: bytes.matches(expected)) }
             }
         }
     }
 
-    func deleteOriginals(for ids: Set<UUID>) async throws {
+    @discardableResult
+    func deleteOriginals(for ids: Set<UUID>) async throws -> Int {
         let session = sessionID
         let targets = activeItems.filter { ids.contains($0.id) }
-        guard !targets.isEmpty, targets.allSatisfy({ $0.sourceIdentifier != nil }) else {
-            throw ValidationError("部分项目没有系统原件标识，请在系统“照片”中手动核对。")
+        guard !targets.isEmpty, targets.count == ids.count,
+              targets.allSatisfy({ $0.sourceIdentifier?.isEmpty == false && $0.originalState != .deletionSucceeded }) else {
+            throw ValidationError("部分项目无法定位，请在系统「照片」中核对。")
         }
-        // Revalidate stored media before offering deletion of the only system copy.
-        guard let keyData else { throw ValidationError("请先解锁私人空间。") }
+        guard let keyData, isLoaded else { throw ValidationError("请先解锁私人空间。") }
         for item in targets {
             let file = mediaFileURL(for: item.id)
             let hash = try await VaultMediaFile.run { try VaultMediaFile.decryptedDigest(file, key: keyData, requireChunked: item.isChunked == true) }
-            if let expected = item.contentDigest, expected != hash { throw AppSecurityError.invalidCiphertext }
+            guard let expected = item.contentDigest, expected == hash else { throw AppSecurityError.invalidCiphertext }
+            guard sessionID == session, isLoaded else { throw CancellationError() }
+        }
+        try Task.checkCancellation()
+        guard await requestPhotoLibraryReadWriteAccess() else {
+            throw ValidationError("没有照片库修改权限，未删除系统原件。")
         }
         guard sessionID == session, isLoaded else { throw CancellationError() }
-        try await deleteSystemAssets(localIdentifiers: targets.compactMap(\.sourceIdentifier))
-        guard sessionID == session, isLoaded else { return }
         let identifiers = Set(targets.compactMap(\.sourceIdentifier))
+        guard identifiers.count == targets.count else { throw ValidationError("原件标识重复，未执行删除。") }
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: Array(identifiers), options: nil)
+        var matching: [PHAsset] = []
+        let lookup = Dictionary(uniqueKeysWithValues: targets.compactMap { item in
+            item.sourceIdentifier.map { ($0, item) }
+        })
+        for i in 0..<assets.count {
+            try Task.checkCancellation()
+            guard sessionID == session, isLoaded else { throw CancellationError() }
+            let asset = assets.object(at: i)
+            if let item = lookup[asset.localIdentifier], asset.canPerform(.delete),
+               try await Self.matchesOriginal(asset, item: item) { matching.append(asset) }
+        }
+        guard !matching.isEmpty else {
+            throw ValidationError("无法核对完整原件，未执行删除。请检查照片权限、实况照片或编辑过的项目。")
+        }
+        let verified = matching
+        try Task.checkCancellation()
+        guard isLoaded, session == sessionID, targets.allSatisfy({ items.contains($0) }) else { throw CancellationError() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.deleteAssets(verified as NSArray)
+            }) { success, error in
+                if success { continuation.resume() }
+                else { continuation.resume(throwing: error ?? ValidationError("系统未完成删除，请到「照片」核对。")) }
+            }
+        }
+        guard sessionID == session, isLoaded else { throw CancellationError() }
+        let deleted = Set(verified.map(\.localIdentifier))
         var updated = items
-        for index in updated.indices where updated[index].sourceIdentifier.map(identifiers.contains) == true {
+        for index in updated.indices where updated[index].sourceIdentifier.map(deleted.contains) == true {
             updated[index].originalState = .deletionSucceeded
             updated[index].originalCheckedAt = Date()
         }
         do { try commit(updated, albums: albums) }
         catch { throw ValidationError("系统已完成删除请求，但处理记录未能保存，请手动核对系统照片。") }
+        return deleted.count
     }
 
     func checkOriginals() async throws {
@@ -304,6 +339,7 @@ final class VaultStore: ObservableObject {
         var updated = items
         for index in updated.indices where updated[index].sourceIdentifier != nil {
             let present = found.contains(updated[index].sourceIdentifier!)
+            if updated[index].originalState == .retained { continue }
             if present { updated[index].originalState = .kept }
             else if updated[index].originalState != .deletionSucceeded { updated[index].originalState = .unknown }
             updated[index].originalCheckedAt = Date()
@@ -449,6 +485,7 @@ final class VaultStore: ObservableObject {
         let cleaned = try album.map { try validAlbumName($0) }
         var updated = items
         for index in updated.indices where ids.contains(updated[index].id) {
+            if updated[index].albumName != cleaned { updated[index].isAlbumCover = nil }
             updated[index].albumName = cleaned
         }
         try commit(updated, albums: albums + (cleaned.map { [$0] } ?? []))
@@ -464,6 +501,18 @@ final class VaultStore: ObservableObject {
         return cleaned
     }
 
+    func setCover(_ item: VaultItem) throws {
+        guard let album = item.albumName, albums.contains(album),
+              items.contains(where: { $0.id == item.id && $0.albumName == album && $0.deletedAt == nil }) else {
+            throw ValidationError("请先将项目移入相册。")
+        }
+        var updated = items
+        for index in updated.indices where updated[index].albumName == album {
+            updated[index].isAlbumCover = updated[index].id == item.id ? true : nil
+        }
+        try commit(updated, albums: albums)
+    }
+
     func renameAlbum(_ name: String, to newName: String) throws {
         let cleaned = try validAlbumName(newName)
         guard albums.contains(name) else { throw ValidationError("相册不存在。") }
@@ -477,7 +526,10 @@ final class VaultStore: ObservableObject {
 
     func deleteAlbum(_ name: String) throws {
         var updated = items
-        for index in updated.indices where updated[index].albumName == name { updated[index].albumName = nil }
+        for index in updated.indices where updated[index].albumName == name {
+            updated[index].albumName = nil
+            updated[index].isAlbumCover = nil
+        }
         try commit(updated, albums: albums.filter { $0 != name })
     }
 
@@ -638,5 +690,22 @@ final class VaultStore: ObservableObject {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
         return formatter.date(from: value)
+    }
+}
+
+private final class OriginalDigest: @unchecked Sendable {
+    private let mutex = NSLock()
+    private var hash = SHA256()
+
+    func append(_ data: Data) {
+        mutex.lock()
+        defer { mutex.unlock() }
+        hash.update(data: data)
+    }
+
+    func matches(_ expected: String) -> Bool {
+        mutex.lock()
+        defer { mutex.unlock() }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined() == expected
     }
 }

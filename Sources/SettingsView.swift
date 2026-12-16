@@ -14,6 +14,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VStack(spacing: 14) {
+                        Image(systemName: "timer").font(.system(size: 54, weight: .light))
+                            .foregroundStyle(.white).frame(width: 92, height: 92)
+                            .background(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+                            .shadow(color: Sky.blue.opacity(0.25), radius: 12, y: 8)
+                        Text("计时器").font(.title2.bold())
+                        Text("版本 \(versionLabel)").font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 22).frame(maxWidth: .infinity)
+                }.listRowBackground(Color.clear)
                 Section("提醒") {
                     Toggle("计时结束提醒", isOn: $timerStore.remindersEnabled)
                     if timerStore.notificationsDenied {
@@ -30,10 +40,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("关于") {
-                    LabeledContent("版本", value: versionLabel)
-                }
-            }
+            }.scrollContentBackground(.hidden).background(Sky.wash.ignoresSafeArea())
             .navigationTitle("设置")
         }
     }

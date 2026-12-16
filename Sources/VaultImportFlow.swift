@@ -1,0 +1,371 @@
+import SwiftUI
+import PhotosUI
+import Photos
+import UniformTypeIdentifiers
+
+struct VaultImportBatch: Identifiable {
+    let id = UUID()
+    var photos: [PhotosPickerItem] = []
+    var files: [URL] = []
+    var fromPhotos: Bool { !photos.isEmpty }
+    var count: Int { fromPhotos ? photos.count : files.count }
+    var videos: Int {
+        if fromPhotos {
+            return photos.filter { $0.supportedContentTypes.contains { $0.conforms(to: .movie) } }.count
+        }
+        return files.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .movie) == true }.count
+    }
+}
+
+struct VaultImportFlow: View {
+    @EnvironmentObject private var store: VaultStore
+    @Environment(\.dismiss) private var dismiss
+    let batch: VaultImportBatch
+    @Binding var album: String?
+    let onLock: () -> Void
+    @State private var removeOriginals = true
+    @State private var result = VaultImportResult()
+    @State private var stage: Stage = .review
+    @State private var failedFiles: [URL] = []
+    @State private var fileProgress = 0
+    @State private var deleted = 0
+    @State private var kept = false
+    @State private var warning: String?
+    @State private var working: Task<Void, Never>?
+    @State private var cancelRequested = false
+    @State private var showDuplicates = false
+    private enum Stage { case review, saving, deleting, finished }
+
+    private var imported: [VaultItem] {
+        let ids = Set(result.importedIDs)
+        return store.activeItems.filter { ids.contains($0.id) }
+    }
+    private var targets: Set<UUID> { result.targets(in: store.items) }
+    private var canRetry: Bool { store.retryCount > 0 && batch.fromPhotos || !failedFiles.isEmpty }
+    private var busy: Bool { stage == .saving || stage == .deleting }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 22) {
+                    switch stage {
+                    case .review: review
+                    case .saving, .deleting: progress
+                    case .finished: summary
+                    }
+                }.frame(maxWidth: 520).padding(21).frame(maxWidth: .infinity)
+            }
+            .navigationTitle(stage == .finished ? "导入结果" : "存入私人空间")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if stage == .review {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                } else if stage == .finished {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.accessibilityIdentifier("import-done") }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 6) {
+                    if stage == .review {
+                        Button("存入私人空间") { start() }
+                            .buttonStyle(SkyAction()).padding(.horizontal, 22)
+                            .accessibilityIdentifier("import-save")
+                    }
+                    VaultLockBar {
+                        working?.cancel()
+                        store.cancelImport()
+                        onLock()
+                    }
+                }.background(.regularMaterial)
+            }
+            .sheet(isPresented: $showDuplicates) {
+                NavigationStack {
+                    List(store.activeItems.filter { result.duplicateIDs.contains($0.id) }) { item in
+                        HStack {
+                            VaultGridCell(item: item).frame(width: 56, height: 56)
+                            VStack(alignment: .leading) {
+                                Text(item.title).lineLimit(1)
+                                Text(item.albumName ?? "全部项目").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .navigationTitle("已存在的项目")
+                    .toolbar { Button("完成") { showDuplicates = false } }
+                    .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
+                }
+            }
+        }
+        .interactiveDismissDisabled(busy)
+        .onDisappear { working?.cancel() }
+    }
+
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ViewThatFits(in: .horizontal) {
+                HStack { reviewHeading; Spacer(); reviewCount }
+                VStack(alignment: .leading, spacing: 5) { reviewHeading; reviewCount }
+            }
+            if batch.fromPhotos {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(batch.photos.indices, id: \.self) { index in
+                        ImportPreview(selection: batch.photos[index])
+                    }
+                }
+            } else {
+                ForEach(batch.files.indices, id: \.self) { index in
+                    Label(batch.files[index].lastPathComponent, systemImage: "doc").lineLimit(1)
+                }
+            }
+            VStack(spacing: 12) {
+                HStack {
+                    Label("存入相册", systemImage: "folder")
+                    Spacer()
+                    Menu {
+                        Button("全部项目") { album = nil }
+                        ForEach(store.albums, id: \.self) { name in Button(name) { album = name } }
+                    } label: {
+                        HStack { Text(album ?? "全部项目").lineLimit(1); Image(systemName: "chevron.down").font(.caption) }
+                    }
+                }.frame(minHeight: 36)
+                if batch.fromPhotos {
+                    Divider()
+                    Toggle(isOn: $removeOriginals) { Label("删除原件并完成", systemImage: "trash") }
+                        .tint(Sky.blue).accessibilityIdentifier("delete-originals-toggle")
+                }
+            }
+            .padding(17).background(Sky.soft, in: RoundedRectangle(cornerRadius: 19))
+            Text(!batch.fromPhotos ? "来源文件将保留。" : removeOriginals
+                 ? "加密校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。"
+                 : "仅保存加密副本，系统「照片」中的原件会保留。")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var reviewHeading: some View { Text("已选 \(batch.count) 项").font(.title2.bold()) }
+    private var reviewCount: some View {
+        Text("\(batch.count - batch.videos) 张照片 · \(batch.videos) 个视频").font(.subheadline).foregroundStyle(.secondary)
+    }
+
+    private var progress: some View {
+        VStack(spacing: 26) {
+            let done = store.importProgress?.completed ?? fileProgress
+            Image(systemName: "lock.rectangle.stack.fill").font(.system(size: 72, weight: .light))
+                .foregroundStyle(Sky.blue).padding(.top, 60)
+            Text(stage == .deleting ? "正在核对系统原件" : "正在加密保存").font(.title2.bold())
+            Label(album ?? "全部项目", systemImage: "folder").foregroundStyle(.secondary)
+            if stage == .saving {
+                ProgressView(value: Double(done), total: Double(max(1, store.importProgress?.total ?? batch.count))) {
+                    Text("已处理 \(done) / \(store.importProgress?.total ?? batch.count) 项")
+                }.font(.subheadline.monospacedDigit())
+                if removeOriginals && batch.fromPhotos {
+                    Label("校验完成后才会请求删除原件", systemImage: "checkmark.shield").font(.footnote)
+                }
+                Button(cancelRequested ? "正在取消…" : "取消导入") {
+                    cancelRequested = true
+                    store.cancelImport()
+                }.disabled(cancelRequested)
+            } else {
+                ProgressView()
+                Text("等待系统确认，请保持应用在前台。").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var summary: some View {
+        VStack(spacing: 18) {
+            let saved = imported
+            if saved.isEmpty {
+                Image(systemName: result.duplicateIDs.isEmpty ? "exclamationmark.circle" : "square.stack.3d.up")
+                    .font(.system(size: 64)).foregroundStyle(Sky.blue).padding(.vertical, 20)
+            } else {
+                ImportFan(items: Array(saved.prefix(3)), success: warning == nil && result.failures.isEmpty)
+                VaultCounts(items: saved)
+            }
+            Text("\(saved.count) 项已存入私人空间").font(.title2.bold()).multilineTextAlignment(.center)
+            if !saved.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("加密副本已校验", systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
+                    Divider()
+                    if deleted > 0 {
+                        Text("删除后请到已删除里面删除。").font(.headline)
+                            .accessibilityIdentifier("recently-deleted-reminder")
+                        Text("系统「照片」  ›  最近删除").font(.subheadline).foregroundStyle(.secondary)
+                    } else if kept {
+                        Text("已选择保留系统原件").font(.headline)
+                    } else if !batch.fromPhotos {
+                        Text("来源文件已保留。")
+                    } else {
+                        Text("系统原件未确认删除").font(.headline)
+                    }
+                }.padding(19).background(Sky.blue.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
+            }
+            if deleted > 0 {
+                Label("已删除 \(deleted) 项系统原件", systemImage: "checkmark.circle")
+                    .font(.headline).foregroundStyle(Sky.blue)
+            }
+            if let warning { Text(warning).foregroundStyle(.orange).font(.callout) }
+            if result.cancelled { Text("导入已取消，未自动删除原件。") }
+            if !result.duplicateIDs.isEmpty {
+                Button("已存在 \(result.duplicateIDs.count) 项，查看原分类") { showDuplicates = true }
+                Text("重复项目保留原相册和备注，不删除对应的系统原件。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if !result.failures.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(result.failures.count) 项未存入").font(.headline)
+                    ForEach(result.failures.indices, id: \.self) { i in Text(result.failures[i]).font(.footnote) }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding().background(Sky.soft, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if canRetry {
+                Button("重试未完成的项目") { start(retry: true) }
+                    .buttonStyle(SkyAction()).accessibilityIdentifier("import-retry")
+            }
+            if batch.fromPhotos && !kept {
+                if !targets.isEmpty {
+                    Button("请求删除 \(targets.count) 项已存入的原件") { working = Task { await requestRemoval() } }
+                        .buttonStyle(SkyAction(primary: false))
+                    Button("保留剩余原件") { retain() }
+                }
+                if saved.count > deleted + targets.count {
+                    Text("部分项目缺少可核对的原件标识，请在系统「照片」中手动检查。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Button { dismiss() } label: {
+                Label("查看「\(album ?? "全部项目")」", systemImage: "folder")
+            }.padding(.vertical, 10)
+        }
+    }
+
+    private func retain() {
+        do {
+            try store.keepOriginals(for: Set(result.importedIDs))
+            kept = true
+            warning = nil
+        } catch { warning = error.localizedDescription }
+    }
+
+    private func start(retry: Bool = false) {
+        stage = .saving
+        cancelRequested = false
+        warning = nil
+        fileProgress = 0
+        working = Task { @MainActor in
+            let current: VaultImportResult
+            if batch.fromPhotos {
+                if retry { current = await store.retryImport() }
+                else { current = await store.importSelections(batch.photos, toAlbum: album) }
+            } else {
+                current = await saveFiles(retry ? failedFiles : batch.files)
+            }
+            guard !Task.isCancelled, store.isLoaded else { return }
+            if retry { result.mergeRetry(current) } else { result = current }
+            if batch.fromPhotos {
+                if !removeOriginals || kept {
+                    retain()
+                } else if result.canRequestAutomaticDeletion, !cancelRequested, !targets.isEmpty, deleted == 0 {
+                    await requestRemoval()
+                    return
+                }
+            }
+            stage = .finished
+        }
+    }
+
+    private func requestRemoval() async {
+        guard stage != .deleting, !Task.isCancelled, !targets.isEmpty else { return }
+        stage = .deleting
+        warning = nil
+        let ids = targets
+        do {
+            let count = try await store.deleteOriginals(for: ids)
+            deleted += count
+            if count < ids.count {
+                warning = "部分系统原件无法完整核对，已跳过。这可能包括实况照片或编辑过的项目。"
+            }
+        } catch {
+            let ns = error as NSError
+            if (ns.domain == PHPhotosErrorDomain && ns.code == PHPhotosError.Code.userCancelled.rawValue) ||
+                (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) {
+                warning = "已取消删除原件。加密副本已保留。"
+            } else { warning = error.localizedDescription }
+        }
+        stage = .finished
+    }
+
+    private func saveFiles(_ urls: [URL]) async -> VaultImportResult {
+        var out = VaultImportResult()
+        failedFiles = []
+        for (index, url) in urls.enumerated() {
+            guard !Task.isCancelled, store.isLoaded, !cancelRequested else {
+                failedFiles.append(contentsOf: urls[index...])
+                out.cancelled = true
+                break
+            }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let kind: VaultMediaKind = UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true ? .video : .photo
+                let saved = try await store.importFile(url, kind: kind, album: album, fromFiles: true)
+                if saved.duplicate { out.duplicateIDs.append(saved.id) }
+                else { out.importedIDs.append(saved.id) }
+            } catch {
+                failedFiles.append(url)
+                out.failures.append("\(url.lastPathComponent) · \(error.localizedDescription)")
+            }
+            fileProgress += 1
+        }
+        return out
+    }
+}
+
+private struct ImportPreview: View {
+    let selection: PhotosPickerItem
+    @State private var preview: UIImage?
+    private var video: Bool { selection.supportedContentTypes.contains { $0.conforms(to: .movie) } }
+    var body: some View {
+        RoundedRectangle(cornerRadius: 11).fill(Sky.soft).aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let preview { Image(uiImage: preview).resizable().scaledToFill() }
+                else { Image(systemName: video ? "video" : "photo").foregroundStyle(.secondary) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if video { Image(systemName: "play.fill").font(.caption).foregroundStyle(.white).shadow(radius: 2).padding(6) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .task(id: selection) {
+                let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+                guard status == .authorized || status == .limited,
+                      let id = selection.itemIdentifier,
+                      let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return }
+                let options = PHImageRequestOptions()
+                options.isNetworkAccessAllowed = false
+                PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 225, height: 225),
+                    contentMode: .aspectFill, options: options) { image, _ in
+                        if let image { Task { @MainActor in preview = image } }
+                }
+            }
+    }
+}
+
+struct ImportFan: View {
+    let items: [VaultItem]
+    let success: Bool
+    var body: some View {
+        ZStack {
+            ForEach(Array(items.indices.reversed()), id: \.self) { j in
+                let offset: CGFloat = j == 0 ? 0 : (j == 1 ? -1 : 1)
+                VaultGridCell(item: items[j])
+                    .frame(width: 106, height: 106).clipShape(RoundedRectangle(cornerRadius: 13))
+                    .padding(4).background(Sky.paper, in: RoundedRectangle(cornerRadius: 17))
+                    .shadow(color: .black.opacity(0.16), radius: 8, y: 5)
+                    .rotationEffect(.degrees(Double(offset) * 11))
+                    .offset(x: offset * 72, y: j == 0 ? -7 : 7)
+            }
+            Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .font(.system(size: 40)).symbolRenderingMode(.palette)
+                .foregroundStyle(.white, success ? Sky.blue : Color.orange)
+                .offset(y: 56)
+        }.frame(height: 163).padding(.top, 16)
+    }
+}

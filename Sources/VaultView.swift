@@ -1,5 +1,6 @@
 import AVKit
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
 
@@ -12,7 +13,14 @@ private enum VaultSortOrder: String, CaseIterable, Identifiable {
 struct VaultView: View {
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .body) private var filterBarHeight: CGFloat = 56
+    @Environment(\.verticalSizeClass) private var vertical
+    @FocusState private var searching: Bool
+    @State private var showSource = false
+    @State private var showFiles = false
+    @State private var showMove = false
+    @State private var nextSource: ImportSource?
+    @State private var batch: VaultImportBatch?
+    private enum ImportSource { case photos, files, camera, album }
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var selectedAlbum: String?
@@ -36,8 +44,6 @@ struct VaultView: View {
     @State private var dateInput = Date()
     @State private var showDatePicker = false
     @State private var showOriginals = false
-    @State private var showImportResult = false
-    @State private var importResult = VaultImportResult()
     @State private var confirmBatchExport = false
     @State private var batchURLs: [URL] = []
     @State private var showBatchShare = false
@@ -45,14 +51,20 @@ struct VaultView: View {
     @State private var exportTask: Task<Void, Never>?
     let onLock: () -> Void
 
+    private var albumItems: [VaultItem] {
+        let all = store.activeItems
+        guard let selectedAlbum else { return all }
+        return all.filter { $0.albumName == selectedAlbum }
+    }
+
     private var columns: [GridItem] {
-        let minimum: CGFloat = dynamicTypeSize.isAccessibilitySize ? 140 : 108
-        return [GridItem(.adaptive(minimum: minimum, maximum: 220), spacing: 2)]
+        let n = dynamicTypeSize.isAccessibilitySize ? 2 : (vertical == .compact ? 5 : 3)
+        return Array(repeating: GridItem(.flexible(), spacing: 3), count: n)
     }
 
     private var visibleItems: [VaultItem] {
-        let filtered = store.activeItems.filter { item in
-            (!favoritesOnly || item.isFavorite) && (selectedAlbum == nil || item.albumName == selectedAlbum)
+        let filtered = albumItems.filter { item in
+            (!favoritesOnly || item.isFavorite)
                 && (mediaFilter == nil || item.mediaKind == mediaFilter)
                 && item.matches(query: searchText, dateScope: dateScope, day: selectedDay)
         }
@@ -118,6 +130,12 @@ struct VaultView: View {
 
     private var presentedNavigation: some View {
         navigationView
+            .sheet(isPresented: $showAlbums) {
+                VaultAlbumsView(onLock: onLock) { album in
+                    selectedAlbum = album
+                    clearFilters()
+                }
+            }
             .sheet(isPresented: $showCamera) {
                 CameraPicker { image in
                     tryAction { try store.importCapturedImage(image, toAlbum: selectedAlbum) }
@@ -130,7 +148,24 @@ struct VaultView: View {
             .sheet(isPresented: $showManagement) {
                 VaultManagementView(onLock: onLock)
             }
-            .sheet(isPresented: $showImportResult) { VaultImportResultView(result: importResult, onLock: onLock) }
+            .sheet(item: $batch) { selection in
+                VaultImportFlow(batch: selection, album: $selectedAlbum, onLock: onLock)
+            }
+            .sheet(isPresented: $showSource, onDismiss: presentSource) {
+                sourceSheet.presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showMove) {
+                moveSheet.presentationDetents([.large])
+            }
+            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { selection in
+                guard store.isLoaded else { return }
+                do {
+                    let files = try selection.get()
+                    guard !files.isEmpty else { return }
+                    clearFilters()
+                    batch = VaultImportBatch(files: files)
+                } catch { store.errorMessage = error.localizedDescription }
+            }
             .sheet(isPresented: $showOriginals) { VaultOriginalsView(onLock: onLock) }
             .sheet(isPresented: $showBatchShare, onDismiss: { store.cleanupTemporaryExports() }) {
                 ShareSheet(items: batchURLs) { store.cleanupTemporaryExports() }
@@ -152,21 +187,102 @@ struct VaultView: View {
                 }
                 .presentationDetents([.large])
             }
-            .sheet(isPresented: $showAlbums) {
-                VaultAlbumsView(onLock: onLock) { album in
-                    selectedAlbum = album
-                    favoritesOnly = false
-                    mediaFilter = nil
-                    finishSelection()
+    }
+
+    private func presentSource() {
+        guard let action = nextSource, store.isLoaded else { return }
+        nextSource = nil
+        switch action {
+        case .photos: requestPhotoImport()
+        case .files: showFiles = true
+        case .camera: showCamera = true
+        case .album: albumTargets = []; showNewAlbum = true
+        }
+    }
+
+    private func sourceRow(_ source: ImportSource, _ title: String, _ detail: String, _ icon: String) -> some View {
+        Button {
+            nextSource = source
+            showSource = false
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: icon).font(.title2).foregroundStyle(Sky.blue)
+                    .frame(width: 47, height: 47).background(Sky.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
                 }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary).font(.caption)
+            }.padding(.vertical, 5).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var sourceSheet: some View {
+        NavigationStack {
+            List {
+                sourceRow(.photos, "从照片选择", "选择照片和视频", "photo")
+                    .accessibilityIdentifier("source-photos")
+                sourceRow(.camera, "拍摄", "直接保存到私人空间", "camera")
+                    .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                sourceRow(.files, "从文件选择", "保留来源文件", "doc")
+                sourceRow(.album, "新建相册", "为照片和视频分组", "folder.badge.plus")
             }
+            .listStyle(.plain)
+            .navigationTitle("添加项目").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showSource = false } } }
+            .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
+        }
+    }
+
+    private var moveSheet: some View {
+        NavigationStack {
+            List {
+                Section("目标相册") {
+                    ForEach(store.albums, id: \.self) { album in
+                        Button { moveSelected(to: album) } label: {
+                            HStack(spacing: 14) {
+                                AlbumArt(items: store.activeItems.filter { $0.albumName == album })
+                                    .frame(width: 52, height: 52)
+                                Text(album)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption)
+                            }
+                        }
+                    }
+                }
+                Button {
+                    albumTargets = selectedIDs
+                    showMove = false
+                    showNewAlbum = true
+                } label: { Label("新建相册", systemImage: "plus.circle") }
+                Button("移出当前相册") { moveSelected(to: nil) }
+            }
+            .navigationTitle("移动 \(selectedIDs.count) 个项目").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showMove = false } } }
+            .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
+        }
+    }
+
+    private func moveSelected(to album: String?) {
+        showMove = false
+        tryAction { try store.assign(selectedIDs, toAlbum: album) }
+        finishSelection()
     }
 
     private var navigationView: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                filterBar
-                if hasFilters { filterSummary }
+                if !isSelecting && vertical != .compact {
+                    VaultCounts(items: albumItems)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 21).padding(.bottom, 10)
+                }
+                if !isSelecting {
+                    searchBar
+                    filterBar
+                    if hasFilters { filterSummary }
+                }
                 vaultContent
                     .contentShape(Rectangle())
                     .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
@@ -177,13 +293,13 @@ struct VaultView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .accessibilityAction(.escape, onLock)
-            .navigationTitle(selectedAlbum ?? (favoritesOnly ? "收藏" : "私人空间"))
+            .navigationTitle(selectedAlbum ?? "私人空间")
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
             .toolbar { vaultToolbar }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "名称、备注、相册或日期")
+
             .overlay {
                 if store.isBusy || preparingExport {
                     ZStack {
@@ -206,22 +322,17 @@ struct VaultView: View {
                 }
             }
             .onChange(of: pickerItems) { newItems in
-                guard !newItems.isEmpty else { return }
-                Task {
-                    let result = await store.importSelections(newItems, toAlbum: selectedAlbum)
-                    pickerItems = []
-                    guard store.isLoaded else { return }
-                    favoritesOnly = false
-                    mediaFilter = nil
-                    importResult = result
-                    showImportResult = true
-                }
+                guard !newItems.isEmpty, store.isLoaded else { return }
+                pickerItems = []
+                clearFilters()
+                batch = VaultImportBatch(photos: newItems)
             }
             .photosPicker(
                 isPresented: $showPhotoPicker,
                 selection: $pickerItems,
                 maxSelectionCount: 50,
                 matching: .any(of: [.images, .videos]),
+                preferredItemEncoding: .current,
                 photoLibrary: .shared()
             )
             .onDisappear { exportTask?.cancel() }
@@ -233,84 +344,158 @@ struct VaultView: View {
         }
     }
 
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                Button {
-                    selectedAlbum = nil
-                    clearFilters()
-                } label: {
-                    Label("全部", systemImage: "square.grid.2x2")
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("搜索名称、备注或日期", text: $searchText)
+                    .focused($searching)
+                    .submitLabel(.search).onSubmit { searching = false }
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("vault-search")
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .accessibilityLabel("清空搜索")
                 }
-                .tint(selectedAlbum == nil && !hasFilters ? .accentColor : .secondary)
-                Button { showAlbums = true } label: { Label("相册", systemImage: "folder") }
-                    .accessibilityIdentifier("vault-albums")
-                    .tint(selectedAlbum == nil ? .secondary : .accentColor)
-                Button {
-                    favoritesOnly.toggle()
-                    finishSelection()
-                } label: { Label("收藏", systemImage: favoritesOnly ? "heart.fill" : "heart") }
-                    .tint(favoritesOnly ? .pink : .secondary)
-                    .accessibilityValue(favoritesOnly ? "已筛选" : "未筛选")
-                Button {
-                    mediaFilter = mediaFilter == .photo ? nil : .photo
-                    finishSelection()
-                } label: { Label("照片", systemImage: "photo") }
-                    .accessibilityValue(mediaFilter == .photo ? "已筛选" : "未筛选")
-                    .tint(mediaFilter == .photo ? .accentColor : .secondary)
-                Button {
-                    mediaFilter = mediaFilter == .video ? nil : .video
-                    finishSelection()
-                } label: { Label("视频", systemImage: "video") }
-                    .accessibilityValue(mediaFilter == .video ? "已筛选" : "未筛选")
-                    .tint(mediaFilter == .video ? .accentColor : .secondary)
+            }
+            .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 42)
+            .background(Sky.soft, in: RoundedRectangle(cornerRadius: 14))
+            if searching {
+                Button("取消") { searching = false; searchText = "" }
+            } else {
                 Menu {
-                    ForEach(VaultDateScope.allCases) { scope in
-                        Button(scope.rawValue) { selectedDay = nil; dateScope = scope }
+                    Picker("排序", selection: $sortOrder) {
+                        ForEach(VaultSortOrder.allCases) { order in Text(order.rawValue).tag(order) }
                     }
-                    Button("选择日期…") { showDatePicker = true }
-                } label: { Label("日期", systemImage: "calendar") }
-                    .tint(dateScope != .all || selectedDay != nil ? .accentColor : .secondary)
+                    dateMenuItems
+                } label: { SkySymbol(icon: "slider.horizontal.3") }
+                .accessibilityLabel("排序和筛选")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-        .frame(height: filterBarHeight)
-        .accessibilityIdentifier("vault-filter-bar")
+        }.padding(.horizontal, 19).padding(.bottom, 6)
     }
 
-    @ViewBuilder
+    @ViewBuilder private var dateMenuItems: some View {
+        ForEach(VaultDateScope.allCases) { scope in
+            Button(scope.rawValue) { selectedDay = nil; dateScope = scope }
+        }
+        Button("选择日期…") { showDatePicker = true }
+    }
+
+    private func tab(_ text: String, active: Bool, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            VStack(spacing: 10) {
+                Text(text).font(.body.weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
+                    .foregroundStyle(active ? Sky.blue : Color.secondary)
+                Capsule().fill(active ? Sky.blue : .clear).frame(width: 25, height: 3)
+            }.frame(maxWidth: .infinity, minHeight: 41, alignment: .bottom).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private var filterBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                tab("全部", active: mediaFilter == nil && !favoritesOnly && selectedAlbum == nil) { selectedAlbum = nil; clearFilters() }
+                tab("照片", active: mediaFilter == .photo) { favoritesOnly = false; mediaFilter = .photo }
+                tab("视频", active: mediaFilter == .video) { favoritesOnly = false; mediaFilter = .video }
+                tab("收藏", active: favoritesOnly) { mediaFilter = nil; favoritesOnly = true }
+                tab("相册", active: selectedAlbum != nil && mediaFilter == nil && !favoritesOnly) { searching = false; showAlbums = true }
+                    .accessibilityIdentifier("vault-albums")
+            }.padding(.horizontal, 5).padding(.bottom, 2)
+            Divider()
+        }
+    }
+
+    private struct DayGroup: Identifiable {
+        let id: Date
+        let items: [VaultItem]
+    }
+
+    private func grouped(_ items: [VaultItem]) -> [DayGroup] {
+        let calendar = Calendar.current
+        let days = Dictionary(grouping: items) { item in
+            calendar.startOfDay(for: sortOrder == .capturedNewest ? (item.capturedAt ?? item.importedAt) : item.importedAt)
+        }
+        return days.keys.sorted(by: >).map { DayGroup(id: $0, items: days[$0] ?? []) }
+    }
+
+    private func dayHeader(_ day: DayGroup) -> some View {
+        HStack {
+            Text(day.id.formatted(.dateTime.year().month().day())).font(.headline)
+            Spacer()
+            let ids = Set(day.items.map(\.id))
+            Button {
+                isSelecting = true
+                if ids.isSubset(of: selectedIDs) { selectedIDs.subtract(ids) }
+                else { selectedIDs.formUnion(ids) }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(ids.isSubset(of: selectedIDs) ? "取消当天" : "选择")
+                    Image(systemName: "checkmark.circle")
+                }.font(.subheadline)
+            }
+        }.padding(.horizontal, 19).frame(minHeight: 48)
+    }
+
     private var vaultContent: some View {
-        if visibleItems.isEmpty {
-            VStack(spacing: 0) {
-                EmptyStateView(
-                    emptyTitle,
-                    systemImage: favoritesOnly ? "heart" : "photo.on.rectangle.angled",
-                    description: emptyDescription
-                )
-                Button(action: hasFilters ? clearFilters : requestPhotoImport) {
-                    Label(hasFilters ? "清除筛选" : "导入照片或视频", systemImage: hasFilters ? "line.3.horizontal.decrease.circle" : "photo.badge.plus")
-                }
-                .buttonStyle(.borderedProminent)
+        let items = visibleItems
+        return ScrollView {
+            if items.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: hasFilters ? "magnifyingglass" : "folder.fill")
+                        .font(.system(size: 80, weight: .light))
+                        .foregroundStyle(LinearGradient(colors: [.cyan, Sky.blue], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: Sky.blue.opacity(0.22), radius: 16, y: 10)
+                        .overlay { if !hasFilters { Image(systemName: "lock.fill").font(.title2).foregroundStyle(.white) } }
+                    Text(emptyTitle).font(.title2.bold()).multilineTextAlignment(.center)
+                    Text(emptyDescription).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button {
+                        if hasFilters { clearFilters() }
+                        else { showSource = true }
+                    } label: {
+                        Label(hasFilters ? "清除筛选" : "添加照片或视频", systemImage: hasFilters ? "xmark" : "plus")
+                    }.buttonStyle(SkyAction()).padding(.top, 10)
+                }.frame(maxWidth: 470).padding(24).padding(.top, 20).frame(maxWidth: .infinity)
+            } else {
+                LazyVStack(spacing: 0) {
+                    if let album = selectedAlbum, !hasFilters && !isSelecting {
+                        albumHeader(album)
+                    }
+                    ForEach(grouped(items)) { day in
+                        dayHeader(day)
+                        if mediaFilter == .video {
+                            gridItem(day.items[0], ratio: 2.1)
+                                .padding(.horizontal, 12).padding(.bottom, 6)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) {
+                                ForEach(day.items.dropFirst()) { item in gridItem(item, ratio: 1.55) }
+                            }.padding(.horizontal, 12)
+                        } else {
+                            LazyVGrid(columns: columns, spacing: 3) {
+                                ForEach(day.items) { item in gridItem(item) }
+                            }.padding(.horizontal, 5)
+                        }
+                    }
+                }.padding(.bottom, 8)
             }
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 2) {
-                    ForEach(visibleItems) { item in gridItem(item) }
-                }
-            }
-            .background(Color(uiColor: .systemBackground))
-        }
+        }.scrollDismissesKeyboard(.interactively)
+    }
+
+    private func albumHeader(_ name: String) -> some View {
+        let content = albumItems
+        return ZStack(alignment: .bottomLeading) {
+            AlbumArt(items: content, ratio: 2.2)
+            LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .top, endPoint: .bottom)
+            HStack {
+                Text(name).font(.title2.bold()).lineLimit(1)
+                Spacer()
+                Button(action: requestPhotoImport) { Image(systemName: "plus").font(.title3)
+                    .frame(width: 40, height: 40).background(.white.opacity(0.28), in: Circle()) }
+                    .accessibilityLabel("导入到当前相册")
+            }.foregroundStyle(.white).padding(16)
+        }.clipShape(RoundedRectangle(cornerRadius: 19)).padding(.horizontal, 17).padding(.top, 14)
     }
 
     @ViewBuilder
-    private func gridItem(_ item: VaultItem) -> some View {
+    private func gridItem(_ item: VaultItem, ratio: CGFloat = 1) -> some View {
         if isSelecting {
             Button {
                 if selectedIDs.contains(item.id) {
@@ -319,12 +504,12 @@ struct VaultView: View {
                     selectedIDs.insert(item.id)
                 }
             } label: {
-                VaultGridCell(item: item, isSelected: selectedIDs.contains(item.id))
+                VaultGridCell(item: item, isSelected: selectedIDs.contains(item.id), ratio: ratio, selecting: true)
             }
             .buttonStyle(.plain)
         } else {
             NavigationLink(value: item) {
-                VaultGridCell(item: item)
+                VaultGridCell(item: item, ratio: ratio)
             }
             .accessibilityIdentifier("vault-media-link")
             .buttonStyle(.plain)
@@ -338,6 +523,9 @@ struct VaultView: View {
             tryAction { try store.toggleFavorite(item) }
         } label: {
             Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "heart.slash" : "heart")
+        }
+        if item.albumName != nil {
+            Button { tryAction { try store.setCover(item) } } label: { Label("设为相册封面", systemImage: "photo") }
         }
         albumMenu(for: item)
         Button(role: .destructive) {
@@ -362,13 +550,10 @@ struct VaultView: View {
                     selectedIDs = selectedIDs.count == visibleItems.count ? [] : Set(visibleItems.map(\.id))
                 }
             } else {
-                Button(action: requestPhotoImport) {
-                    Label("导入照片或视频", systemImage: "plus")
-                        .labelStyle(.iconOnly)
-                }
-                .accessibilityIdentifier("vault-import")
-                .disabled(store.isBusy)
                 vaultMenu
+                Button { searching = false; showSource = true } label: { SkySymbol(icon: "plus", prominent: true) }
+                    .accessibilityIdentifier("vault-import").accessibilityLabel("添加项目")
+                    .disabled(store.isBusy)
             }
         }
     }
@@ -425,8 +610,7 @@ struct VaultView: View {
                 Label("管理私人空间", systemImage: "gearshape")
             }
         } label: {
-            Label("更多", systemImage: "ellipsis.circle")
-                .labelStyle(.iconOnly)
+            SkySymbol(icon: "ellipsis").accessibilityLabel("更多")
         }
         .accessibilityIdentifier("vault-more")
     }
@@ -462,12 +646,12 @@ struct VaultView: View {
         if hasFilters { return "没有符合条件的项目" }
         if favoritesOnly { return "还没有收藏" }
         if let selectedAlbum { return "“\(selectedAlbum)”为空" }
-        return "私人空间为空"
+        return "存入第一张照片"
     }
 
     private var emptyDescription: String {
         if hasFilters { return "换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。" }
-        return "从系统照片中选择，或使用相机直接拍摄。导入完成不等于系统原件已删除。"
+        return "照片和视频会加密保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。"
     }
 
     private func tryAction(_ action: () throws -> Void) {
@@ -494,25 +678,8 @@ struct VaultView: View {
             }
             .disabled(selectedIDs.isEmpty)
 
-            Menu {
-                Button("不属于任何相册") {
-                    tryAction { try store.assign(selectedIDs, toAlbum: nil) }
-                    finishSelection()
-                }
-                ForEach(store.albums, id: \.self) { album in
-                    Button(album) {
-                        tryAction { try store.assign(selectedIDs, toAlbum: album) }
-                        finishSelection()
-                    }
-                }
-                Button("新建相册…") {
-                    albumTargets = selectedIDs
-                    showNewAlbum = true
-                }
-            } label: {
-                Label("相册", systemImage: "folder")
-            }
-            .disabled(selectedIDs.isEmpty)
+            Button { showMove = true } label: { Label("移动", systemImage: "folder") }
+                .disabled(selectedIDs.isEmpty)
 
             Button { confirmBatchExport = true } label: { Label("导出", systemImage: "square.and.arrow.up") }
                 .disabled(selectedIDs.isEmpty)
@@ -571,8 +738,8 @@ struct VaultView: View {
             Button(action: onLock) { Label("锁定退出", systemImage: "lock.fill") }
                 .accessibilityIdentifier("vault-lock")
             Spacer()
-            Text("\(visibleItems.count) 项").font(.footnote).foregroundStyle(.secondary)
-            Spacer()
+            Menu { dateMenuItems } label: { Image(systemName: "calendar").frame(width: 44, height: 44) }
+                .accessibilityLabel("日期")
             Button("选择") { isSelecting = true }
                 .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
         }
@@ -614,46 +781,51 @@ private struct VaultAlbumsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Button {
-                    onSelect(nil)
-                    dismiss()
-                } label: { Label("全部照片与视频", systemImage: "square.grid.2x2") }
-                Section("我的相册") {
-                    if store.albums.isEmpty {
-                        Text("先建一个相册，再把照片或视频导入其中。")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(store.albums, id: \.self) { album in
+            ScrollView {
+                VStack(spacing: 20) {
+                    HStack {
+                        Button { onSelect(nil); dismiss() } label: { Label("全部项目", systemImage: "square.grid.2x2") }
+                        Spacer()
                         Button {
-                            onSelect(album)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Label(album, systemImage: "folder")
-                                Spacer()
-                                Text("\(store.activeItems.filter { $0.albumName == album }.count)")
-                                    .foregroundStyle(.secondary)
+                            editingAlbum = nil
+                            name = ""
+                            showEditor = true
+                        } label: { Label("新建相册", systemImage: "plus.circle") }
+                        .accessibilityIdentifier("albums-create")
+                    }
+                    if store.albums.isEmpty {
+                        EmptyStateView("还没有相册", systemImage: "folder.badge.plus", description: "先创建相册，再添加照片或视频。")
+                    }
+                    let byAlbum = Dictionary(grouping: store.activeItems, by: { $0.albumName ?? "" })
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 134), spacing: 22)], spacing: 26) {
+                        ForEach(store.albums, id: \.self) { album in
+                            let media = byAlbum[album] ?? []
+                            VStack(spacing: 12) {
+                                Button { onSelect(album); dismiss() } label: {
+                                    AlbumArt(items: media)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .padding(5).background(Sky.paper, in: RoundedRectangle(cornerRadius: 16))
+                                        .background {
+                                            RoundedRectangle(cornerRadius: 17).fill(Sky.blue.opacity(0.13))
+                                                .rotationEffect(.degrees(-5)).offset(y: -3)
+                                        }
+                                        .shadow(color: .black.opacity(0.11), radius: 6, y: 3)
+                                }
+                                .buttonStyle(.plain).accessibilityIdentifier("album-\(album)")
+                                .accessibilityLabel(album)
+                                .contextMenu { albumActions(album) }
+                                HStack(spacing: 5) {
+                                    Text(album).font(.headline).lineLimit(1)
+                                    Spacer(minLength: 1)
+                                    Text("\(media.count)").font(.footnote).foregroundStyle(.secondary)
+                                    Menu { albumActions(album) } label: {
+                                        Image(systemName: "ellipsis").frame(width: 30, height: 34)
+                                    }.accessibilityIdentifier("album-actions-\(album)")
+                                }
                             }
                         }
-                        .accessibilityIdentifier("album-\(album)")
-                        .swipeActions {
-                            Button("删除相册", role: .destructive) { deletingAlbum = album }
-                            Button("重命名") { editingAlbum = album; name = album; showEditor = true }
-                                .tint(.blue)
-                        }
-                        .contextMenu {
-                            Button("重命名") { editingAlbum = album; name = album; showEditor = true }
-                            Button("删除相册", role: .destructive) { deletingAlbum = album }
-                        }
-                    }
-                }
-                Button {
-                    editingAlbum = nil
-                    name = ""
-                    showEditor = true
-                } label: { Label("新建相册", systemImage: "folder.badge.plus") }
-                .accessibilityIdentifier("albums-create")
+                    }.padding(.top, 10)
+                }.padding(22)
             }
             .navigationTitle("相册")
             .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
@@ -689,8 +861,27 @@ private struct VaultAlbumsView: View {
         }
     }
 
+    @ViewBuilder private func albumActions(_ album: String) -> some View {
+        Button("重命名") { editingAlbum = album; name = album; showEditor = true }
+        Button("删除相册", role: .destructive) { deletingAlbum = album }
+    }
+
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+struct AlbumArt: View {
+    let items: [VaultItem]
+    var ratio: CGFloat = 1
+
+    var body: some View {
+        if let cover = items.first(where: { $0.isAlbumCover == true }) ?? items.first {
+            VaultGridCell(item: cover, ratio: ratio, decorations: false)
+        } else {
+            RoundedRectangle(cornerRadius: 12).fill(Sky.blue.opacity(0.1)).aspectRatio(ratio, contentMode: .fit)
+                .overlay { Image(systemName: "folder").font(.title).foregroundStyle(Sky.blue) }
+        }
     }
 }
 
@@ -698,59 +889,62 @@ struct VaultGridCell: View {
     @EnvironmentObject private var store: VaultStore
     let item: VaultItem
     var isSelected = false
+    var ratio: CGFloat = 1
+    var selecting = false
+    var decorations = true
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Rectangle()
-                .fill(Color(uiColor: .secondarySystemBackground))
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Image(systemName: item.mediaKind == .video ? "play.rectangle.fill" : "photo")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
+        Rectangle()
+            .fill(Sky.soft)
+            .aspectRatio(ratio, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: item.mediaKind == .video ? "play.rectangle.fill" : "photo")
+                        .font(.title2).foregroundStyle(.secondary)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if decorations && (item.isFavorite || item.mediaKind == .video) {
+                    HStack(spacing: 4) {
+                        if item.isFavorite { Image(systemName: "heart.fill") }
+                        if ratio > 2 { Text(item.title).lineLimit(1).font(.headline) }
+                        Spacer(minLength: 0)
+                        if item.mediaKind == .video {
+                            Image(systemName: "play.fill")
+                            if let duration = item.videoDuration {
+                                Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).monospacedDigit()
+                            }
+                        }
                     }
-                }
-                .clipped()
-
-            HStack(spacing: 4) {
-                if item.isFavorite {
-                    Image(systemName: "heart.fill")
-                }
-                if item.mediaKind == .video {
-                    Image(systemName: "video.fill")
-                    if let duration = item.videoDuration {
-                        Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60)).monospacedDigit()
-                    }
+                    .font(.caption2.bold()).foregroundStyle(.white).shadow(radius: 2)
+                    .padding(.horizontal, 7).padding(.bottom, 6).padding(.top, 15)
+                    .background(LinearGradient(colors: [.clear, .black.opacity(0.52)], startPoint: .top, endPoint: .bottom))
                 }
             }
-            .font(.caption2)
-            .foregroundStyle(.white)
-            .padding(6)
-            .shadow(radius: 2)
-
-            if isSelected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Color.accentColor)
-                    .padding(7)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .overlay {
+                if ratio > 2 && decorations {
+                    Image(systemName: "play.fill").foregroundStyle(.white).frame(width: 42, height: 42)
+                        .background(.black.opacity(0.3), in: Circle()).overlay(Circle().stroke(.white.opacity(0.7)))
+                }
             }
-        }
-        .task(id: item.id) {
-            if let data = try? store.thumbnailData(for: item) {
-                image = UIImage(data: data)
+            .overlay(alignment: .topTrailing) {
+                if selecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.title2).symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Sky.blue).shadow(radius: 2).padding(7)
+                }
             }
-        }
-        .accessibilityLabel("\(item.mediaKind == .photo ? "照片" : "视频")，\(item.title)")
-        .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: "，"))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .clipShape(RoundedRectangle(cornerRadius: ratio > 1 ? 12 : 4))
+            .task(id: item.id) {
+                image = nil
+                if let data = try? store.thumbnailData(for: item) { image = UIImage(data: data) }
+            }
+            .accessibilityLabel("\(item.mediaKind == .photo ? "照片" : "视频")，\(item.title)")
+            .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: "，"))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -778,6 +972,8 @@ struct VaultDetailView: View {
     @State private var loadError: String?
     @State private var showEditor = false
     @State private var muted = true
+    @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.colorScheme) private var scheme
 
     init(itemID: UUID, galleryIDs: [UUID], onLock: @escaping () -> Void) {
         _itemID = State(initialValue: itemID)
@@ -792,46 +988,30 @@ struct VaultDetailView: View {
     var body: some View {
         Group {
             if let item {
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    if item.mediaKind == .photo, let image {
-                        ZoomableImage(image: image)
-                    } else if item.mediaKind == .video, let player {
-                        VideoPlayer(player: player)
-                            .onDisappear { player.pause() }
-                    } else {
-                        ProgressView()
-                            .tint(.white)
-                    }
+                VStack(spacing: 0) {
+                    ZStack {
+                        if item.mediaKind == .photo, let image {
+                            ZoomableImage(image: image).id(item.id)
+                        } else if item.mediaKind == .video, let player {
+                            VideoPlayer(player: player).onDisappear { player.pause() }
+                        } else {
+                            ProgressView().tint(item.mediaKind == .video ? .white : Sky.blue)
+                        }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if vertical != .compact { caption(item) }
+                    galleryControls
+                    Divider()
+                    actions(item)
                 }
+                .background((item.mediaKind == .video ? Color.black : Sky.paper).ignoresSafeArea())
+                .environment(\.colorScheme, item.mediaKind == .video ? .dark : scheme)
+                .tint(item.mediaKind == .video ? .white : Sky.blue)
                 .navigationTitle(item.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarColorScheme(.dark, for: .navigationBar, .bottomBar)
-                .toolbarBackground(.black, for: .navigationBar, .bottomBar)
-                .toolbarBackground(.visible, for: .navigationBar, .bottomBar)
+                .toolbarColorScheme(item.mediaKind == .video ? .dark : scheme, for: .navigationBar)
+                .toolbarBackground(item.mediaKind == .video ? Color.black : Sky.paper, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        Button(action: onLock) { Label("锁定退出", systemImage: "lock.fill") }
-                            .accessibilityIdentifier("detail-lock")
-                            .frame(minWidth: 44, minHeight: 44)
-                        Button { browse(-1) } label: { Label("上一项", systemImage: "chevron.left") }
-                            .disabled((galleryIDs.firstIndex(of: itemID) ?? 0) == 0)
-                        Spacer()
-                        Text("\((galleryIDs.firstIndex(of: itemID) ?? 0) + 1) / \(galleryIDs.count)")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.white)
-                            .accessibilityIdentifier("gallery-position")
-                        Spacer()
-                        Button { browse(1) } label: { Label("下一项", systemImage: "chevron.right") }
-                            .disabled((galleryIDs.firstIndex(of: itemID) ?? 0) >= galleryIDs.count - 1)
-                        if let player {
-                            Button {
-                                muted.toggle()
-                                player.isMuted = muted
-                            } label: { Label(muted ? "开启声音" : "关闭声音", systemImage: muted ? "speaker.slash" : "speaker.wave.2") }
-                                .accessibilityIdentifier("video-mute")
-                        }
-                    }
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
                         Button {
                             confirmExport = true
@@ -841,6 +1021,9 @@ struct VaultDetailView: View {
                         }
                         Menu {
                             Button("名称与备注") { showEditor = true }
+                            if item.albumName != nil && item.deletedAt == nil {
+                                Button("设为相册封面") { tryAction { try store.setCover(item) } }
+                            }
                             if let player {
                                 Button("播放视频") { player.play() }
                                 Button("暂停视频") { player.pause() }
@@ -916,6 +1099,84 @@ struct VaultDetailView: View {
         }
     }
 
+    private func caption(_ item: VaultItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text((item.capturedAt ?? item.importedAt).formatted(date: .abbreviated, time: .shortened))
+                    .font(.subheadline.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 4)
+                if let album = item.albumName {
+                    Label(album, systemImage: "folder").font(.caption).lineLimit(1)
+                }
+            }
+            if let note = item.note, !note.isEmpty {
+                Text(note).lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }.padding(.horizontal, 18).padding(.vertical, 9)
+            .contentShape(Rectangle()).onTapGesture { showEditor = true }
+    }
+
+    private var galleryControls: some View {
+        let index = galleryIDs.firstIndex(of: itemID) ?? 0
+        return VStack(spacing: 2) {
+            if vertical != .compact && item?.mediaKind == .photo {
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 5) {
+                            ForEach(galleryIDs, id: \.self) { id in
+                                if let tile = store.items.first(where: { $0.id == id }) {
+                                    Button { browseTo(id) } label: {
+                                        VaultGridCell(item: tile, decorations: false)
+                                            .frame(width: id == itemID ? 44 : 36, height: id == itemID ? 44 : 36)
+                                            .padding(2).overlay(RoundedRectangle(cornerRadius: 7).stroke(id == itemID ? Sky.blue : .clear, lineWidth: 2))
+                                    }.buttonStyle(.plain).id(id)
+                                }
+                            }
+                        }.padding(.horizontal, 14)
+                    }.frame(height: 55)
+                    .onAppear { reader.scrollTo(itemID, anchor: .center) }
+                    .onChange(of: itemID) { id in reader.scrollTo(id, anchor: .center) }
+                }
+            }
+            HStack(spacing: 16) {
+                Button { browse(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 41) }
+                    .accessibilityLabel("上一项").disabled(index == 0)
+                Text("\(index + 1) / \(galleryIDs.count)").font(.footnote.monospacedDigit())
+                    .accessibilityIdentifier("gallery-position")
+                Button { browse(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 41) }
+                    .accessibilityLabel("下一项").disabled(index + 1 >= galleryIDs.count)
+                if let player {
+                    Button { muted.toggle(); player.isMuted = muted } label: {
+                        Image(systemName: muted ? "speaker.slash" : "speaker.wave.2").frame(width: 44, height: 41)
+                    }.accessibilityLabel(muted ? "开启声音" : "关闭声音").accessibilityIdentifier("video-mute")
+                }
+            }
+        }
+    }
+
+    private func actions(_ item: VaultItem) -> some View {
+        HStack(spacing: 6) {
+            Button(action: onLock) { Label("锁定退出", systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
+                .accessibilityIdentifier("detail-lock")
+            Spacer(minLength: 2)
+            Button { confirmExport = true } label: { Image(systemName: "square.and.arrow.up").frame(width: 42, height: 44) }
+                .accessibilityLabel("导出副本")
+            if item.deletedAt == nil {
+                Button { tryAction { try store.toggleFavorite(item) } } label: {
+                    Image(systemName: item.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(item.isFavorite ? Color.pink : Sky.blue)
+                        .frame(width: 42, height: 44)
+                }.accessibilityLabel(item.isFavorite ? "取消收藏" : "收藏")
+                Button { showEditor = true } label: { Image(systemName: "info.circle").frame(width: 42, height: 44) }
+                    .accessibilityLabel("项目详情")
+                Button { confirmDelete = true } label: { Image(systemName: "trash").frame(width: 42, height: 44) }
+                    .accessibilityLabel("删除")
+            } else {
+                Button("恢复") { tryAction { try store.restore(item); dismiss() } }
+            }
+        }.font(.title3).padding(.horizontal, 16).frame(minHeight: 53)
+    }
+
     private func load(_ item: VaultItem) async {
         do {
             if item.mediaKind == .photo {
@@ -941,11 +1202,17 @@ struct VaultDetailView: View {
 
     private func browse(_ offset: Int) {
         guard let current = galleryIDs.firstIndex(of: itemID), galleryIDs.indices.contains(current + offset) else { return }
+        browseTo(galleryIDs[current + offset])
+    }
+
+    private func browseTo(_ target: UUID) {
+        guard target != itemID else { return }
         player?.pause()
+        exportURL = nil
         player = nil
         image = nil
         store.cleanupTemporaryExports()
-        itemID = galleryIDs[current + offset]
+        itemID = target
     }
 
     private func prepareShare(_ item: VaultItem) async {
@@ -973,7 +1240,7 @@ private struct ZoomableImage: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIScrollView {
         let scrollView = UIScrollView()
-        scrollView.backgroundColor = .black
+        scrollView.backgroundColor = .clear
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 5
         scrollView.bouncesZoom = true
@@ -1056,6 +1323,8 @@ private struct RecentlyDeletedView: View {
     var body: some View {
         NavigationStack {
             List {
+                Label("私人空间保留 30 天，与系统「最近删除」分开。", systemImage: "trash")
+                    .font(.subheadline).foregroundStyle(Sky.blue)
                 if store.deletedItems.isEmpty {
                     EmptyStateView("最近删除为空", systemImage: "trash")
                         .listRowBackground(Color.clear)
@@ -1068,7 +1337,7 @@ private struct RecentlyDeletedView: View {
                             .accessibilityLabel("预览 \(item.title)")
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).lineLimit(2)
-                                Text("剩余 \(item.remainingTrashDays) 天").font(.caption).foregroundStyle(.secondary)
+                                Text("剩余 \(item.remainingTrashDays) 天").font(.caption).foregroundStyle(item.remainingTrashDays <= 3 ? Color.red : Color.secondary)
                                 if let deletedAt = item.deletedAt {
                                     Text("删除于 \(deletedAt.formatted(date: .abbreviated, time: .shortened))")
                                         .font(.caption)
@@ -1151,6 +1420,8 @@ private struct RecentlyDeletedView: View {
 }
 
 private struct VaultManagementView: View {
+    @State private var originals = false
+    @State private var trash = false
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dismiss) private var dismiss
     let onLock: () -> Void
@@ -1158,19 +1429,30 @@ private struct VaultManagementView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("本机媒体占用", systemImage: "square.stack.3d.up").font(.subheadline)
+                            Text(ByteCountFormatter.string(fromByteCount: store.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, countStyle: .file))
+                                .font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                            VaultCounts(items: store.activeItems)
+                        }
+                        Spacer()
+                        Image(systemName: "checkmark.shield").font(.largeTitle).foregroundStyle(Sky.blue)
+                    }.padding(.vertical, 14)
+                }.listRowBackground(Sky.blue.opacity(0.085))
                 Section("安全") {
-                    NavigationLink("修改口令") {
-                        ChangePasscodeView()
-                    }
+                    NavigationLink("修改口令") { ChangePasscodeView() }
                     NavigationLink("面容 ID / 触控 ID") { VaultBiometricSettings() }
+                }
+                Section("管理") {
+                    Button { originals = true } label: { Label("系统原件", systemImage: "photo") }
+                    Button { trash = true } label: { Label("最近删除（\(store.deletedItems.count) 项）", systemImage: "trash") }
                     NavigationLink("使用说明") { VaultUsageHelp() }
                 }
-                Section("存储") {
-                    LabeledContent("项目", value: "\(store.activeItems.count)")
-                    LabeledContent("最近删除", value: "\(store.deletedItems.count)")
-                    LabeledContent("媒体占用", value: ByteCountFormatter.string(fromByteCount: store.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, countStyle: .file))
-                }
             }
+            .sheet(isPresented: $originals) { VaultOriginalsView(onLock: onLock) }
+            .sheet(isPresented: $trash) { RecentlyDeletedView(onLock: onLock) }
             .navigationTitle("管理私人空间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

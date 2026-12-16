@@ -1,6 +1,12 @@
 import XCTest
 
 final class FocusVaultUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     func testFirstRunTimerAndVaultFlowFitsScreen() throws {
         let app = XCUIApplication()
         let passcode = "12345678"
@@ -116,7 +122,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(vaultTitle.waitForExistence(timeout: 5))
         app.buttons["vault-albums"].tap()
         XCTAssertTrue(app.buttons["album-生活"].waitForExistence(timeout: 3))
-        app.buttons["album-生活"].swipeLeft()
+        app.buttons["album-actions-生活"].tap()
         app.buttons["重命名"].tap()
         let rename = app.alerts.textFields.firstMatch
         replaceText(in: rename, with: "旅行")
@@ -124,6 +130,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.buttons["album-旅行"].waitForExistence(timeout: 3))
         app.buttons["album-旅行"].tap()
         app.buttons["vault-import"].tap()
+        app.buttons["source-photos"].tap()
         let pickerCancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
         XCTAssertTrue(pickerCancel.waitForExistence(timeout: 5))
         let pickerPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
@@ -133,19 +140,23 @@ final class FocusVaultUITests: XCTestCase {
         let addPhoto = app.navigationBars["Photos"].buttons["Done"]
         XCTAssertTrue(addPhoto.waitForExistence(timeout: 5))
         addPhoto.tap()
+        let remove = app.switches["delete-originals-toggle"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 12))
+        XCTAssertEqual(remove.value as? String, "1")
+        keepScreenshot("09-import-delete-default")
+        remove.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
+        XCTAssertEqual(remove.value as? String, "0")
+        app.buttons["import-save"].tap()
+        XCTAssertTrue(app.staticTexts["已选择保留系统原件"].waitForExistence(timeout: 20))
+        keepScreenshot("09-import-original-choice")
+        app.buttons["import-done"].tap()
         XCTAssertTrue(app.navigationBars["旅行"].waitForExistence(timeout: 5))
-        let keepOriginal = app.buttons["保留系统原件"]
-        XCTAssertTrue(keepOriginal.waitForExistence(timeout: 10))
-        if keepOriginal.exists {
-            keepScreenshot("09-import-original-choice")
-            keepOriginal.tap()
-        }
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 5))
         keepScreenshot("10-imported-into-album")
         app.buttons["vault-more"].tap()
         app.buttons["vault-originals"].tap()
         XCTAssertTrue(app.navigationBars["系统原件"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["系统原件已保留（上次处理结果）"].exists)
+        XCTAssertTrue(app.staticTexts["已选择保留系统原件"].exists)
         keepScreenshot("13-original-state-retained")
         app.navigationBars["系统原件"].buttons["完成"].tap()
         XCUIDevice.shared.press(.home)
@@ -209,7 +220,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(duration.waitForExistence(timeout: 5))
         replaceText(in: duration, with: "12345678")
         app.buttons["timer-confirm-input"].tap()
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["vault-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap(); search.typeText("周末\n")
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 3))
@@ -222,7 +233,6 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("17-filter-no-results")
         app.buttons["清除"].tap()
         if app.buttons["取消"].exists { app.buttons["取消"].tap() }
-        app.scrollViews["vault-filter-bar"].swipeLeft()
         app.buttons["日期"].tap()
         app.buttons["选择日期…"].tap()
         XCTAssertTrue(app.navigationBars["按日期查找"].waitForExistence(timeout: 5))
@@ -270,9 +280,11 @@ final class FocusVaultUITests: XCTestCase {
 
     private func replaceText(in field: XCUIElement, with value: String) {
         field.tap()
-        let rightEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let rightEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
         rightEdge.tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+        if let previous = field.value as? String, !previous.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count + 1))
+        }
         field.typeText(value)
         XCTAssertEqual(field.value as? String, value)
     }

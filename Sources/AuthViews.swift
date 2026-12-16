@@ -31,6 +31,15 @@ struct VaultSetupView: View {
         NavigationStack {
             Form {
                 Section {
+                    VStack(spacing: 12) {
+                        Image(systemName: "lock.fill").font(.title).foregroundStyle(Sky.blue)
+                            .frame(width: 62, height: 62).background(Sky.paper, in: Circle())
+                            .shadow(color: Sky.blue.opacity(0.13), radius: 12, y: 6)
+                        Text("设置至少 6 位数字密码，建议使用 8 位以上。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity)
+                }.listRowBackground(Color.clear)
+                Section {
                     SecureField("设置口令", text: $passcode)
                         .keyboardType(.numberPad)
                         .textInputAutocapitalization(.never)
@@ -67,16 +76,18 @@ struct VaultSetupView: View {
                 } header: {
                     Text("设置密码")
                 } footer: {
-                    Text("至少 6 位数字，建议使用 8 位以上。密码无法找回；卸载 App 或设备损坏后，私人媒体可能永久丢失。")
+                    Text("密码无法找回。卸载 App 或设备损坏后，私人媒体可能永久丢失。")
                 }
 
                 Section {
                     Label("媒体会加密保存在 App 内", systemImage: "lock.shield")
-                    Label("导入是复制，系统照片原件不会自动删除", systemImage: "photo.on.rectangle")
+                    Label("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭", systemImage: "photo.on.rectangle")
                     Label("卸载 App 会删除私人媒体，请先自行导出需要保留的项目", systemImage: "exclamationmark.triangle")
-                    Label("日常在计时时长输入框输入完整密码并开始", systemImage: "timer")
+                    Label("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。", systemImage: "timer")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Sky.wash.ignoresSafeArea())
             .navigationTitle("设置私人空间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

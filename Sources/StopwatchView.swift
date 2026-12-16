@@ -62,13 +62,24 @@ struct StopwatchView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     TimelineView(.animation(minimumInterval: 0.05, paused: store.state.startedAt == nil)) { context in
-                        Text(formatted(store.state.elapsed(at: context.date)))
-                            .font(.system(size: 62, weight: .thin, design: .rounded))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                            .padding(.vertical, 48)
-                            .accessibilityIdentifier("stopwatch-time")
+                        let elapsed = store.state.elapsed(at: context.date)
+                        VStack(spacing: 22) {
+                            Text(formatted(elapsed))
+                                .font(.system(size: 74, weight: .thin, design: .rounded))
+                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                                .padding(.top, 40)
+                                .accessibilityIdentifier("stopwatch-time")
+                            Canvas { context, size in
+                                let tick = Int(elapsed.truncatingRemainder(dividingBy: 60))
+                                for n in 0...60 {
+                                    let x = CGFloat(n) * size.width / 60
+                                    var p = Path()
+                                    p.move(to: CGPoint(x: x, y: 40))
+                                    p.addLine(to: CGPoint(x: x, y: n == tick ? 0 : (n % 5 == 0 ? 18 : 29)))
+                                    context.stroke(p, with: .color(n <= tick ? Sky.blue : Color.secondary.opacity(0.4)), lineWidth: n == tick ? 3 : 1.3)
+                                }
+                            }.frame(height: 42).padding(.bottom, 16)
+                        }
                     }
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
@@ -76,13 +87,13 @@ struct StopwatchView: View {
                         Button(store.state.startedAt == nil ? "复位" : "计次") {
                             if store.state.startedAt == nil { store.reset() } else { store.lap() }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(SkyAction(primary: false))
                         .disabled(store.state.startedAt == nil && store.state.accumulated == 0)
                         .accessibilityIdentifier("stopwatch-lap-reset")
                         Button(store.state.startedAt == nil ? "开始" : "暂停") {
                             if store.state.startedAt == nil { store.start() } else { store.pause() }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(SkyAction())
                         .accessibilityIdentifier("stopwatch-start-pause")
                     }
                     .controlSize(.large)
@@ -103,7 +114,7 @@ struct StopwatchView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Sky.wash.ignoresSafeArea())
             .navigationTitle("秒表")
         }
     }

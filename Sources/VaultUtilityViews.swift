@@ -1,115 +1,33 @@
 import SwiftUI
 
-struct VaultImportResultView: View {
-    @EnvironmentObject private var store: VaultStore
-    @Environment(\.dismiss) private var dismiss
-    @State var result: VaultImportResult
-    let onLock: () -> Void
-    @State private var confirmDelete = false
-    @State private var deleting = false
-    @State private var message: String?
-
-    private var resultIDs: Set<UUID> { Set(result.importedIDs + result.duplicateIDs) }
-    private var resultItems: [VaultItem] { store.activeItems.filter { resultIDs.contains($0.id) } }
-    private var originalIDs: Set<UUID> {
-        Set(resultItems.filter { $0.sourceIdentifier != nil && $0.originalState != .deletionSucceeded }.map(\.id))
-    }
-
-    var body: some View {
-        NavigationStack {
-            resultList
-            .navigationTitle("导入结果")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(store.isBusy || deleting) } }
-            .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
-            .confirmationDialog("删除这 \(originalIDs.count) 项系统原件？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("请求系统删除", role: .destructive) {
-                    requestDeletion()
-                }
-            } message: { Text("App 中的加密副本会保留，系统会处理权限和确认。") }
-            .alert("处理结果", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("好", role: .cancel) { message = nil }
-            } message: { Text(message ?? "") }
-        }
-    }
-
-    private var resultList: some View {
-        List {
-            summarySection
-            if !result.failures.isEmpty {
-                Section("未完成") {
-                    ForEach(result.failures.indices, id: \.self) { index in
-                        Text(result.failures[index]).font(.footnote)
-                    }
-                }
-            }
-            originalsSection
-        }
-    }
-
-    private var summarySection: some View {
-        Section {
-            LabeledContent("新导入", value: "\(result.importedIDs.count) 项")
-            LabeledContent("已存在，未重复保存", value: "\(result.duplicateIDs.count) 项")
-            if result.cancelled { Text("导入已取消，成功项目已保留。未完成项目可重试。") }
-            if let progress = store.importProgress {
-                ProgressView("已处理 \(progress.completed) / \(progress.total) 项")
-                Button("取消导入") { store.cancelImport() }
-            }
-            if store.retryCount > 0 {
-                Button("重试未完成的 \(store.retryCount) 项") { Task { result = await store.retryImport() } }
-                    .accessibilityIdentifier("import-retry")
-            }
-        } footer: { Text("加密副本已校验保存。已有的重复项目会直接复用；最近删除中的同一项目会恢复。") }
-    }
-
-    private var originalsSection: some View {
-        Section {
-            ForEach(resultItems) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).lineLimit(2)
-                    Text(item.originalStatus).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if !originalIDs.isEmpty {
-                Button("删除系统照片中的原件", role: .destructive) { confirmDelete = true }
-                    .disabled(store.isBusy || deleting)
-            }
-            Button("保留系统原件") { dismiss() }.disabled(store.isBusy || deleting)
-        } header: { Text("系统原件") } footer: {
-            Text("删除由 iOS 确认，可能影响 iCloud 其他设备；系统“最近删除”需要你自行核对。之后可在私人空间菜单“系统原件”查看上次处理结果。")
-        }
-    }
-
-    private func requestDeletion() {
-        let ids = originalIDs
-        deleting = true
-        Task {
-            defer { deleting = false }
-            do { try await store.deleteOriginals(for: ids); message = "系统删除请求已完成。请自行核对系统“最近删除”。" }
-            catch { message = error.localizedDescription }
-        }
-    }
-}
-
 struct VaultOriginalsView: View {
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dismiss) private var dismiss
     let onLock: () -> Void
-    @State private var onlyPending = true
+    private enum Filter: String, CaseIterable, Identifiable {
+        case pending = "待处理", retained = "已保留", deleted = "已删除", all = "全部"
+        var id: Self { self }
+    }
+    @State private var filter: Filter = .all
     @State private var deletingItem: VaultItem?
     @State private var checking = false
     @State private var message: String?
 
-    private var visible: [VaultItem] { onlyPending ? store.pendingOriginalItems : store.activeItems }
+    private var visible: [VaultItem] {
+        switch filter {
+        case .pending: return store.pendingOriginalItems
+        case .retained: return store.activeItems.filter { $0.originalState == .retained }
+        case .deleted: return store.activeItems.filter { $0.originalState == .deletionSucceeded }
+        case .all: return store.activeItems.filter { $0.originalState != .notInLibrary }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Picker("显示", selection: $onlyPending) {
-                        Text("待确认").tag(true)
-                        Text("全部记录").tag(false)
+                    Picker("显示", selection: $filter) {
+                        ForEach(Filter.allCases) { option in Text(option.rawValue).tag(option) }
                     }.pickerStyle(.segmented)
                     Text("状态代表最近一次操作或检查。无法访问、找不到原件时只标记为未确认，不代表已彻底清理。")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -121,7 +39,7 @@ struct VaultOriginalsView: View {
                         }
                     }.disabled(checking)
                 } footer: { Text("主动检查需要照片库权限，系统将询问授权。不会自动删除任何照片。") }
-                if visible.isEmpty { Text("没有待确认的项目").foregroundStyle(.secondary) }
+                if visible.isEmpty { Text("暂无相关记录").foregroundStyle(.secondary) }
                 ForEach(visible) { item in
                     HStack(alignment: .top, spacing: 12) {
                         VaultGridCell(item: item).frame(width: 58, height: 58).clipped().accessibilityHidden(true)
@@ -140,7 +58,7 @@ struct VaultOriginalsView: View {
                     }
                 }
                 Section {
-                    Text("系统“最近删除”中的项目可能仍保留一段时间。请在系统“照片”中自行核对所选项目；本 App 不会清空系统最近删除。")
+                    Text("删除后请到已删除里面删除。请在系统「照片」的「最近删除」中手动清理。")
                         .font(.footnote)
                 }
             }
@@ -186,6 +104,13 @@ struct VaultMetadataEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VaultGridCell(item: item).frame(width: 142, height: 142)
+                        .clipShape(RoundedRectangle(cornerRadius: 13)).padding(5)
+                        .background(Sky.paper, in: RoundedRectangle(cornerRadius: 17))
+                        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+                        .frame(maxWidth: .infinity)
+                }.listRowBackground(Color.clear)
                 Section("名称") { TextField("使用原文件名", text: $name).accessibilityIdentifier("media-display-name") }
                 Section("备注") { TextEditor(text: $note).frame(minHeight: 120).accessibilityIdentifier("media-note") }
                 Section("文件信息") {
@@ -256,7 +181,7 @@ struct VaultUsageHelp: View {
                 Text("开启快捷认证后可长按计时圆环。认证只由你主动触发。")
             }
             Section("照片和视频") {
-                Text("导入是复制。导入结果与“系统原件”页面显示上次处理结果；系统最近删除需要自行核对。")
+                Text("从系统照片存入时，默认在核验副本后请求删除原件。可在存入前关闭。仅在系统确认后删除，系统「最近删除」需手动清理。")
                 Text("重复媒体会复用已有项目；最近删除中的同一项目会恢复。搜索支持名称、备注、相册和日期，也可单独选择日期。")
                 Text("视频默认暂停且静音，点击播放与声音按钮后才播放或开启声音。")
             }

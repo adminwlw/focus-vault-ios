@@ -55,13 +55,15 @@ struct VaultItem: Codable, Identifiable, Hashable, Sendable {
     var originalCheckedAt: Date? = nil
     var videoDuration: Double? = nil
     var isChunked: Bool? = nil
+    var isAlbumCover: Bool? = nil
 
     var title: String { displayName?.isEmpty == false ? displayName! : originalName }
     var originalStatus: String {
         switch originalState {
-        case .kept: return "系统原件已保留（上次处理结果）"
+        case .retained: return "已选择保留系统原件"
+        case .kept: return "系统原件仍在照片库"
         case .deletionSucceeded: return "系统删除请求已完成（上次处理结果）"
-        case .notInLibrary: return "App 内拍摄，无系统照片原件"
+        case .notInLibrary: return "来自相机或文件，无关联的系统照片原件"
         default: return "系统原件状态未确认"
         }
     }
@@ -73,7 +75,7 @@ struct VaultItem: Codable, Identifiable, Hashable, Sendable {
 }
 
 enum OriginalState: String, Codable, Sendable {
-    case kept, deletionSucceeded, notInLibrary, unknown
+    case kept, deletionSucceeded, notInLibrary, unknown, retained
 }
 
 struct VaultImportResult {
@@ -81,6 +83,25 @@ struct VaultImportResult {
     var duplicateIDs: [UUID] = []
     var failures: [String] = []
     var cancelled = false
+
+    var canRequestAutomaticDeletion: Bool {
+        !cancelled && failures.isEmpty && duplicateIDs.isEmpty && !importedIDs.isEmpty
+    }
+
+    func targets(in items: [VaultItem]) -> Set<UUID> {
+        let imported = Set(importedIDs).subtracting(duplicateIDs)
+        return Set(items.filter {
+            imported.contains($0.id) && $0.deletedAt == nil && $0.sourceIdentifier?.isEmpty == false
+                && $0.originalState == .kept && $0.contentDigest != nil
+        }.map(\.id))
+    }
+
+    mutating func mergeRetry(_ retry: VaultImportResult) {
+        importedIDs += retry.importedIDs
+        duplicateIDs += retry.duplicateIDs
+        failures = retry.failures
+        cancelled = retry.cancelled
+    }
 }
 
 struct VaultImportProgress {

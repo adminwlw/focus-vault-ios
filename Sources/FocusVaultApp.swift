@@ -22,7 +22,7 @@ struct FocusVaultApp: App {
                 .environmentObject(timerStore)
                 .environmentObject(authStore)
                 .environmentObject(vaultStore)
-                .tint(.blue)
+                .tint(Sky.blue)
         }
     }
 }
