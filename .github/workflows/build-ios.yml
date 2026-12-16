@@ -99,6 +99,7 @@ jobs:
         run: exit 1
 
   ui:
+    needs: build
     runs-on: macos-15
     timeout-minutes: 35
     strategy:

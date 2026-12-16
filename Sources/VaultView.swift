@@ -610,7 +610,11 @@ struct VaultView: View {
                 Label("管理私人空间", systemImage: "gearshape")
             }
         } label: {
-            SkySymbol(icon: "ellipsis").accessibilityLabel("更多")
+            Label("更多", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .font(.body.bold()).foregroundStyle(Color.primary)
+                .frame(width: 38, height: 38).background(Sky.soft, in: Circle())
+                .contentShape(Rectangle())
         }
         .accessibilityIdentifier("vault-more")
     }
@@ -738,8 +742,10 @@ struct VaultView: View {
             Button(action: onLock) { Label("锁定退出", systemImage: "lock.fill") }
                 .accessibilityIdentifier("vault-lock")
             Spacer()
-            Menu { dateMenuItems } label: { Image(systemName: "calendar").frame(width: 44, height: 44) }
-                .accessibilityLabel("日期")
+            Menu { dateMenuItems } label: {
+                Label("日期", systemImage: "calendar").labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.accessibilityIdentifier("vault-calendar")
             Button("选择") { isSelecting = true }
                 .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
         }

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import ImageIO
 import Photos
 import UniformTypeIdentifiers
 
@@ -33,6 +34,7 @@ struct VaultImportFlow: View {
     @State private var warning: String?
     @State private var working: Task<Void, Never>?
     @State private var cancelRequested = false
+    @State private var pickedThumbnails: [Int: UIImage] = [:]
     @State private var showDuplicates = false
     private enum Stage { case review, saving, deleting, finished }
 
@@ -108,9 +110,9 @@ struct VaultImportFlow: View {
             if batch.fromPhotos {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(batch.photos.indices, id: \.self) { index in
-                        ImportPreview(selection: batch.photos[index])
+                        ImportPreview(selection: batch.photos[index], fallback: pickedThumbnails[index])
                     }
-                }
+                }.task { await loadPickedThumbnails() }
             } else {
                 ForEach(batch.files.indices, id: \.self) { index in
                     Label(batch.files[index].lastPathComponent, systemImage: "doc").lineLimit(1)
@@ -138,6 +140,33 @@ struct VaultImportFlow: View {
                  ? "加密校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。"
                  : "仅保存加密副本，系统「照片」中的原件会保留。")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // A PhotosPicker grant covers the selected representation without broad library access.
+    // Downsample one file at a time so a large selection cannot exhaust memory.
+    private func loadPickedThumbnails() async {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        for (index, selection) in batch.photos.enumerated() {
+            guard !Task.isCancelled, stage == .review else { return }
+            guard !selection.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) else { continue }
+            if (status == .authorized || status == .limited), let id = selection.itemIdentifier,
+               PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject != nil { continue }
+            guard let file = try? await selection.loadTransferable(type: PickedVaultFile.self) else { continue }
+            defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+            let url = file.url
+            let bytes = try? await VaultMediaFile.run { () -> Data in
+                guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 225
+                      ] as CFDictionary),
+                      let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.8)
+                else { throw ValidationError("无法生成预览。") }
+                return jpeg
+            }
+            if let bytes, !Task.isCancelled, stage == .review { pickedThumbnails[index] = UIImage(data: bytes) }
         }
     }
 
@@ -247,6 +276,7 @@ struct VaultImportFlow: View {
 
     private func start(retry: Bool = false) {
         stage = .saving
+        pickedThumbnails.removeAll()
         cancelRequested = false
         warning = nil
         fileProgress = 0
@@ -321,12 +351,13 @@ struct VaultImportFlow: View {
 
 private struct ImportPreview: View {
     let selection: PhotosPickerItem
+    let fallback: UIImage?
     @State private var preview: UIImage?
     private var video: Bool { selection.supportedContentTypes.contains { $0.conforms(to: .movie) } }
     var body: some View {
         RoundedRectangle(cornerRadius: 11).fill(Sky.soft).aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let preview { Image(uiImage: preview).resizable().scaledToFill() }
+                if let preview = preview ?? fallback { Image(uiImage: preview).resizable().scaledToFill() }
                 else { Image(systemName: video ? "video" : "photo").foregroundStyle(.secondary) }
             }
             .overlay(alignment: .bottomTrailing) {

@@ -153,7 +153,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["旅行"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 5))
         keepScreenshot("10-imported-into-album")
-        app.buttons["vault-more"].tap()
+        openMenu(app.buttons["vault-more"])
         app.buttons["vault-originals"].tap()
         XCTAssertTrue(app.navigationBars["系统原件"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["已选择保留系统原件"].exists)
@@ -233,7 +233,7 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("17-filter-no-results")
         app.buttons["清除"].tap()
         if app.buttons["取消"].exists { app.buttons["取消"].tap() }
-        app.buttons["日期"].tap()
+        openMenu(app.buttons["vault-calendar"])
         app.buttons["选择日期…"].tap()
         XCTAssertTrue(app.navigationBars["按日期查找"].waitForExistence(timeout: 5))
         keepScreenshot("17-date-picker")
@@ -248,7 +248,7 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons["移到最近删除"].tap()
         app.buttons["移到最近删除"].tap()
         XCTAssertTrue(app.buttons["vault-more"].waitForExistence(timeout: 5))
-        app.buttons["vault-more"].tap()
+        openMenu(app.buttons["vault-more"])
         app.buttons["最近删除"].tap()
         XCTAssertTrue(app.staticTexts["剩余 30 天"].waitForExistence(timeout: 5))
         keepScreenshot("18-trash-thumbnail-days")
@@ -260,7 +260,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["最近删除为空"].exists)
         keepScreenshot("19-trash-restored")
         app.navigationBars["最近删除"].buttons["完成"].tap()
-        app.buttons["vault-more"].tap()
+        openMenu(app.buttons["vault-more"])
         app.buttons["管理私人空间"].tap()
         app.buttons["面容 ID / 触控 ID"].tap()
         XCTAssertTrue(app.switches["vault-biometric-toggle"].waitForExistence(timeout: 5))
@@ -276,6 +276,11 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "导出 ")).firstMatch.tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
         keepScreenshot("21-batch-export-share")
+    }
+
+    private func openMenu(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func replaceText(in field: XCUIElement, with value: String) {
