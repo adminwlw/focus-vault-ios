@@ -25,33 +25,12 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Run unit tests
-        id: tests
+      - name: Build device app without signing
+        id: device_build
         continue-on-error: true
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild test \
-            -project FocusVault.xcodeproj \
-            -scheme FocusVault \
-            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
-            -only-testing:FocusVaultTests \
-            -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/tests.log
-
-      - name: Upload unit test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FocusVault-unit-log-${{ github.run_id }}
-          path: build/tests.log
-          retention-days: 7
-
-      - name: Build device app without signing
-        id: device_build
-        if: steps.tests.outcome == 'success'
-        continue-on-error: true
-        run: |
-          set -o pipefail
           xcodebuild build \
             -project FocusVault.xcodeproj \
             -scheme FocusVault \
@@ -94,6 +73,40 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Run unit tests
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/devices.json
+          UDID=$(python3 - <<'PY'
+          import json
+          devices = json.load(open('build/devices.json'))['devices']
+          choices = [d for runtime, group in devices.items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
+          for name in ['iPhone 16 Pro', 'iPhone SE (3rd generation)', 'iPhone 16 Pro Max']:
+              if any(d['name'] == name for d in choices):
+                  print(next(d['udid'] for d in choices if d['name'] == name))
+                  break
+          else:
+              print(choices[0]['udid'])
+          PY
+          )
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test \
+            -project FocusVault.xcodeproj \
+            -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 -parallel-testing-enabled NO \
+            -only-testing:FocusVaultTests \
+            -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/tests.log
+
+      - name: Upload unit test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusVault-unit-log-${{ github.run_id }}
+          path: build/tests.log
+          retention-days: 7
+
       - name: Check build and unit tests
         if: steps.tests.outcome != 'success' || steps.device_build.outcome != 'success'
         run: exit 1
@@ -121,7 +134,6 @@ jobs:
       - name: Run interface tests
         run: |
           set -o pipefail
-          xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl addmedia "$DEVICE" Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
           xcrun simctl ui "$DEVICE" appearance "$APPEARANCE"
