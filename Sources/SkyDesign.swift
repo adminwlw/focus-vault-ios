@@ -53,6 +53,7 @@ struct SkyDial: View {
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 let radius = min(center.x, center.y)
+                guard radius >= 90 else { return }
                 for n in 0..<120 {
                     let major = n.isMultiple(of: 10)
                     let angle = CGFloat(n) * .pi / 60

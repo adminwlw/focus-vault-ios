@@ -28,9 +28,11 @@ struct FocusView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    if focusedField != .duration || vertical != .compact {
+                VStack(spacing: focusedField == .duration ? 14 : 22) {
+                    if focusedField != .duration {
                         timerDial
+                    } else if vertical != .compact && !entryPractice && !dynamicTypeSize.isAccessibilitySize {
+                        compactDial
                     }
                     HStack {
                         Text("计时时长").font(.headline)
@@ -137,11 +139,25 @@ struct FocusView: View {
         return (FocusTimerState.minutes(from: durationInput) ?? confirmedMinutes) * 60
     }
 
+    private var dialFraction: Double {
+        isEditable ? min(1, Double(dialSeconds) / 3600) : max(0, min(1, 1 - store.progress))
+    }
+
+    private var compactDial: some View {
+        SkyDial(fraction: dialFraction)
+            .frame(width: 124, height: 124)
+            .overlay {
+                Text(formattedTime(dialSeconds))
+                    .font(.system(size: 28, weight: .regular, design: .rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.horizontal, 18)
+            }
+    }
+
     private var timerDial: some View {
-        let side: CGFloat = focusedField == .duration ? 158 : (vertical == .compact ? 209 : 308)
-        let fraction = isEditable ? min(1, Double(dialSeconds) / 3600) : max(0, min(1, 1 - store.progress))
+        let side: CGFloat = vertical == .compact ? 209 : 308
         return ZStack {
-            SkyDial(fraction: fraction)
+            SkyDial(fraction: dialFraction)
             VStack(spacing: 7) {
                 HStack(spacing: 4) {
                     TextField("计时", text: $taskName)
@@ -168,7 +184,7 @@ struct FocusView: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .lineLimit(1).minimumScaleFactor(0.65)
-            .padding(.horizontal, side < 180 ? 20 : (side < 240 ? 39 : 45))
+            .padding(.horizontal, side < 240 ? 39 : 45)
         }
         .frame(maxWidth: side).aspectRatio(1, contentMode: .fit)
         .contentShape(Circle())
