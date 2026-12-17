@@ -36,6 +36,7 @@ struct VaultImportFlow: View {
     @State private var cancelRequested = false
     @State private var pickedThumbnails: [Int: UIImage] = [:]
     @State private var showDuplicates = false
+    @State private var choosingAlbum = false
     private enum Stage { case review, saving, deleting, finished }
 
     private var imported: [VaultItem] {
@@ -123,16 +124,34 @@ struct VaultImportFlow: View {
                 }
             }
             VStack(spacing: 12) {
-                HStack {
-                    Label("存入相册", systemImage: "folder")
-                    Spacer()
-                    Menu {
-                        Button("全部项目") { album = nil }
-                        ForEach(store.albums, id: \.self) { name in Button(name) { album = name } }
+                Button { choosingAlbum.toggle() } label: {
+                    HStack {
+                        Label("存入相册", systemImage: "folder").foregroundStyle(.primary)
+                        Spacer()
+                        Text(album ?? "全部项目").lineLimit(1)
+                        Image(systemName: choosingAlbum ? "chevron.up" : "chevron.down").font(.caption)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("import-album-picker")
+                if choosingAlbum {
+                    Divider()
+                    Button {
+                        album = nil
+                        choosingAlbum = false
                     } label: {
-                        HStack { Text(album ?? "全部项目").lineLimit(1); Image(systemName: "chevron.down").font(.caption) }
+                        HStack {
+                            Label("全部项目", systemImage: "square.grid.2x2")
+                            Spacer()
+                            if album == nil { Image(systemName: "checkmark") }
+                        }.frame(minHeight: 44)
                     }
-                }.frame(minHeight: 36)
+                    if !store.albums.isEmpty {
+                        VaultAlbumGrid(selected: album) { name in
+                            album = name
+                            choosingAlbum = false
+                        }
+                    }
+                }
                 if batch.fromPhotos {
                     Divider()
                     Toggle(isOn: $removeOriginals) { Label("删除原件并完成", systemImage: "trash") }

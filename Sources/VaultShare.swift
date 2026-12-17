@@ -30,21 +30,26 @@ struct VaultSharePresenter: ViewModifier {
 
     private enum Destination { case photos, share }
 
+    private var blocking: Bool { isPresented || work != nil }
+
     func body(content: Content) -> some View {
         content
-            .disabled(work != nil)
-            .confirmationDialog("导出 \(ids.count) 项", isPresented: $isPresented, titleVisibility: .visible) {
-                Button("保存到系统相册") { start(.photos) }
-                Button("其他分享方式") { start(.share) }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("保存后，副本会在系统「照片」中可见。私人空间内的原件会保留。")
-            }
+            .disabled(blocking)
+            .allowsHitTesting(!blocking)
+            .accessibilityHidden(blocking)
             .overlay {
-                if work != nil { progress }
+                if blocking {
+                    VaultExportPanel(count: ids.count, preparing: work != nil, committing: committing,
+                                     save: { start(.photos) }, share: { start(.share) },
+                                     cancel: cancel, lock: onLock)
+                        .ignoresSafeArea(.container)
+                }
             }
             .onDisappear { work?.cancel() }
-            .onChange(of: ids) { _ in work?.cancel() }
+            .onChange(of: ids) { _ in
+                if isPresented { isPresented = false }
+                work?.cancel()
+            }
             .alert("无法导出", isPresented: Binding(
                 get: { failure != nil }, set: { if !$0 { failure = nil } }
             )) {
@@ -66,7 +71,7 @@ struct VaultSharePresenter: ViewModifier {
                 if id != nil { notice = nil }
             }
             .overlay(alignment: .top) {
-                if let notice, files == nil, store.isLoaded {
+                if let notice, files == nil, !blocking, store.isLoaded {
                     HStack(spacing: 8) {
                         Image(systemName: notice == .saved ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                             .foregroundStyle(notice == .saved ? Color.green : Color.orange)
@@ -88,23 +93,15 @@ struct VaultSharePresenter: ViewModifier {
             }
     }
 
-    private var progress: some View {
-        ZStack {
-            Color.black.opacity(0.18).ignoresSafeArea()
-            VStack(spacing: 16) {
-                ProgressView(committing ? "正在保存到系统相册…" : "正在准备导出…")
-                if !committing {
-                    Button("取消") { work?.cancel() }
-                }
-                Button("锁定退出", action: onLock)
-            }
-            .padding(20)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
+    private func cancel() {
+        guard !committing else { return }
+        isPresented = false
+        work?.cancel()
     }
 
     private func start(_ destination: Destination) {
-        guard work == nil, files == nil, !ids.isEmpty, store.isLoaded else { return }
+        guard isPresented, work == nil, files == nil, !ids.isEmpty, store.isLoaded else { return }
+        isPresented = false
         notice = nil
         failure = nil
         work = Task { @MainActor in
@@ -125,6 +122,77 @@ struct VaultSharePresenter: ViewModifier {
                 if store.isLoaded, !Task.isCancelled { failure = error }
             }
         }
+    }
+}
+
+private struct VaultExportPanel: View {
+    let count: Int
+    let preparing: Bool
+    let committing: Bool
+    let save: () -> Void
+    let share: () -> Void
+    let cancel: () -> Void
+    let lock: () -> Void
+
+    var body: some View {
+        GeometryReader { area in
+            let compact = area.size.height < 440
+            let width = min(preparing ? 288 : 336, max(1, area.size.width - 40))
+            ZStack {
+                Color.black.opacity(0.36)
+                    .onTapGesture { if !preparing { cancel() } }
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .vertical) {
+                    panel(compact: compact).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { panel(compact: true) }
+                }
+                .frame(width: width)
+                .background(Sky.paper, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityIdentifier("vault-export-panel")
+                .accessibilityAction(.escape, cancel)
+                .padding(.vertical, compact ? 16 : 42)
+            }
+            .frame(width: area.size.width, height: area.size.height, alignment: .center)
+        }
+    }
+
+    private func panel(compact: Bool) -> some View {
+        VStack(spacing: compact ? 8 : 12) {
+            if preparing {
+                ProgressView().controlSize(.large).tint(Sky.blue)
+                Text(committing ? "正在保存到系统相册…" : "正在准备导出…")
+                    .font(.headline)
+                if !committing { Button("取消", action: cancel).buttonStyle(SkyAction(primary: false)) }
+                Button("锁定退出", action: lock).frame(minHeight: 44)
+            } else {
+                if !compact {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 24, weight: .medium)).foregroundStyle(Sky.blue)
+                        .frame(width: 54, height: 54)
+                        .background(Sky.blue.opacity(0.09), in: Circle())
+                        .accessibilityHidden(true)
+                }
+                Text("导出 \(count) 项").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("副本会在系统「照片」中可见，私人空间仍保留原件。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, compact ? 0 : 6)
+                Button("保存到系统相册", action: save).buttonStyle(SkyAction())
+                Button("其他分享方式", action: share).buttonStyle(SkyAction(primary: false))
+                Button("取消", action: cancel)
+                    .foregroundStyle(.secondary).frame(minHeight: 44)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .tint(Sky.blue)
+        .padding(.horizontal, 20)
+        .padding(.top, compact ? 12 : 24)
+        .padding(.bottom, compact ? 6 : 10)
+        .frame(maxWidth: .infinity)
     }
 }
 

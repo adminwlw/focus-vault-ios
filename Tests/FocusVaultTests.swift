@@ -102,6 +102,32 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertTrue(ticks.consume(from: 1439, to: 1440, at: 0.60))
     }
 
+    func testFullScreenPhotoCoversViewportAndClampsEdgeTaps() {
+        for screen in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)] {
+            for image in [CGSize(width: 640, height: 480), CGSize(width: 400, height: 3200),
+                          CGSize(width: 4200, height: 560), screen] {
+                let fit = VaultPhotoLayout(image: image, viewport: screen, focus: nil)
+                XCTAssertLessThanOrEqual(fit.size.width, screen.width + 0.001)
+                XCTAssertLessThanOrEqual(fit.size.height, screen.height + 0.001)
+                for point in [CGPoint.zero, CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1)] {
+                    let layout = VaultPhotoLayout(image: image, viewport: screen, focus: point)
+                    XCTAssertEqual(layout.size.width / layout.size.height, image.width / image.height, accuracy: 0.0001)
+                    XCTAssertGreaterThanOrEqual(layout.offset.x, 0)
+                    XCTAssertGreaterThanOrEqual(layout.offset.y, 0)
+                    XCTAssertGreaterThanOrEqual(layout.size.width - layout.offset.x, screen.width - 0.001)
+                    XCTAssertGreaterThanOrEqual(layout.size.height - layout.offset.y, screen.height - 0.001)
+                }
+            }
+        }
+    }
+
+    func testPreviewDismissNeedsADeliberateDownwardSwipe() {
+        XCTAssertTrue(VaultPhotoLayout.returnsToList(CGSize(width: 18, height: 110), height: 640))
+        XCTAssertFalse(VaultPhotoLayout.returnsToList(CGSize(width: 2, height: 30), height: 640))
+        XCTAssertFalse(VaultPhotoLayout.returnsToList(CGSize(width: 100, height: 105), height: 640))
+        XCTAssertFalse(VaultPhotoLayout.returnsToList(CGSize(width: 12, height: -130), height: 640))
+    }
+
     func testSelectionRangeAndExitAreMutuallyExclusive() {
         let drag = CGSize(width: 140, height: 10)
         XCTAssertTrue(VaultGridSelection.canExit(startX: 16, translation: drag, selecting: false))
