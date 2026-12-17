@@ -96,6 +96,27 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertEqual(restored, original)
     }
 
+    func testDurationAcceptsOnlyOneToFourDigitsWithinOneDay() {
+        for text in ["1", "25", "0090", "1234", "1440"] {
+            XCTAssertEqual(FocusTimerState.minutes(from: text), Int(text))
+        }
+        for text in ["", "0", "1441", "25000", "000025", "00998877", "+30", "1.5", " 30"] {
+            XCTAssertNil(FocusTimerState.minutes(from: text))
+        }
+    }
+
+    func testRestoredDurationOnlyBelongsToAnActiveTimer() throws {
+        for phase in [FocusPhase.idle, .finished, .paused, .running] {
+            var timer = FocusTimerState()
+            timer.phase = phase
+            timer.plannedSeconds = 1234 * 60
+            timer.remainingWhenPaused = 15 * 60
+            let data = try JSONEncoder().encode(timer)
+            let restored = try JSONDecoder().decode(FocusTimerState.self, from: data)
+            XCTAssertEqual(restored.displayMinutes, phase == .running || phase == .paused ? 1234 : 25)
+        }
+    }
+
     @MainActor
     func testTimerConfiguredDurationAndPauseResumeUseFreshClock() {
         let defaults = UserDefaults.standard

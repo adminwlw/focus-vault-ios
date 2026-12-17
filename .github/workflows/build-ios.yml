@@ -45,8 +45,8 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.1"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "8"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "9"
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
@@ -56,17 +56,17 @@ jobs:
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.1-unsigned.ipa
-          shasum -a 256 build/FocusVault-0.4.1-unsigned.ipa > build/FocusVault-0.4.1-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.2-unsigned.ipa
+          shasum -a 256 build/FocusVault-0.4.2-unsigned.ipa > build/FocusVault-0.4.2-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.4.1-build-8
+          name: FocusVault-iOS-0.4.2-build-9
           path: |
-            build/FocusVault-0.4.1-unsigned.ipa
-            build/FocusVault-0.4.1-unsigned.ipa.sha256
+            build/FocusVault-0.4.2-unsigned.ipa
+            build/FocusVault-0.4.2-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -105,13 +105,14 @@ jobs:
           path: build/tests.log
           retention-days: 7
 
-      - name: Verify setup after reinstall with retained Keychain
+      - name: Verify reinstall, timer keyboard, gallery and background lock
         if: steps.tests.outcome == 'success'
         run: |
           set -o pipefail
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$TEST_DEVICE" -destination-timeout 240 \
             -parallel-testing-enabled NO \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testDurationKeyboardAndPreviewLock \
             -only-testing:FocusVaultUITests/FocusVaultUITests/testReinstallWithRetainedKeychain \
             -resultBundlePath build/Reinstall.xcresult 2>&1 | tee build/reinstall.log
       - name: Export reinstall evidence

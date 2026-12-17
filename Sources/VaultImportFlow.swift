@@ -62,8 +62,6 @@ struct VaultImportFlow: View {
             .toolbar {
                 if stage == .review {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                } else if stage == .finished {
-                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.accessibilityIdentifier("import-done") }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -72,6 +70,12 @@ struct VaultImportFlow: View {
                         Button("存入私人空间") { start() }
                             .buttonStyle(SkyAction()).padding(.horizontal, 22)
                             .accessibilityIdentifier("import-save")
+                    } else if stage == .finished {
+                        Button("完成") { dismiss() }
+                            .buttonStyle(SkyAction())
+                            .frame(maxWidth: 480)
+                            .padding(.horizontal, 22).padding(.top, 10)
+                            .accessibilityIdentifier("import-done")
                     }
                     VaultLockBar {
                         working?.cancel()
@@ -260,9 +264,10 @@ struct VaultImportFlow: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Button { dismiss() } label: {
-                Label("查看「\(album ?? "全部项目")」", systemImage: "folder")
-            }.padding(.vertical, 10)
+            if !saved.isEmpty {
+                Label(album ?? "全部项目", systemImage: "folder")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
         }
     }
 

@@ -52,8 +52,16 @@ struct RootView: View {
             .interactiveDismissDisabled(true)
         }
         .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
-            VaultView(onLock: lockVault)
-                .privacySensitive()
+            Group {
+                if vaultStore.isLoaded {
+                    VaultView(onLock: lockVault).privacySensitive()
+                } else {
+                    Sky.paper.ignoresSafeArea()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                lockForBackground()
+            }
         }
         .alert("无法打开私人空间", isPresented: Binding(
             get: { vaultError != nil },
@@ -73,10 +81,16 @@ struct RootView: View {
                 timerStore.refresh()
                 Task { await timerStore.refreshNotificationStatus() }
             } else if newPhase == .background {
-                UserDefaults.standard.set(false, forKey: "vault-entry-practice-needed")
-                lockVault()
+                lockForBackground()
             }
         }
+    }
+
+    private func lockForBackground() {
+        UserDefaults.standard.set(false, forKey: "vault-entry-practice-needed")
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { lockVault() }
     }
 
     private func checkInstallation() {

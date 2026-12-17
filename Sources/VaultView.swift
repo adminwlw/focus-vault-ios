@@ -997,15 +997,15 @@ struct VaultDetailView: View {
                 VStack(spacing: 0) {
                     ZStack {
                         if item.mediaKind == .photo, let image {
-                            ZoomableImage(image: image).id(item.id)
+                            ZoomableImage(image: image, browse: browse).id(item.id)
                         } else if item.mediaKind == .video, let player {
-                            VideoPlayer(player: player).onDisappear { player.pause() }
+                            videoPreview(player)
                         } else {
                             ProgressView().tint(item.mediaKind == .video ? .white : Sky.blue)
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     if vertical != .compact { caption(item) }
-                    galleryControls
+                    if galleryIDs.count > 1 && vertical != .compact { filmstrip }
                     Divider()
                     actions(item)
                 }
@@ -1019,11 +1019,15 @@ struct VaultDetailView: View {
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        Button {
-                            confirmExport = true
-                        } label: {
-                            Label("导出", systemImage: "square.and.arrow.up")
-                                .labelStyle(.iconOnly)
+                        if let player {
+                            Button {
+                                muted.toggle()
+                                player.isMuted = muted
+                            } label: {
+                                Image(systemName: muted ? "speaker.slash" : "speaker.wave.2")
+                            }
+                            .accessibilityLabel(muted ? "开启声音" : "关闭声音")
+                            .accessibilityIdentifier("video-mute")
                         }
                         Menu {
                             Button("名称与备注") { showEditor = true }
@@ -1109,12 +1113,14 @@ struct VaultDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text((item.capturedAt ?? item.importedAt).formatted(date: .abbreviated, time: .shortened))
-                    .font(.subheadline.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 4)
+                    .font(.caption).monospacedDigit().lineLimit(1)
                 if let album = item.albumName {
+                    Spacer(minLength: 6)
                     Label(album, systemImage: "folder").font(.caption).lineLimit(1)
                 }
             }
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
             if let note = item.note, !note.isEmpty {
                 Text(note).lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -1122,42 +1128,54 @@ struct VaultDetailView: View {
             .contentShape(Rectangle()).onTapGesture { showEditor = true }
     }
 
-    private var galleryControls: some View {
-        let index = galleryIDs.firstIndex(of: itemID) ?? 0
-        return VStack(spacing: 2) {
-            if vertical != .compact && item?.mediaKind == .photo {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 5) {
-                            ForEach(galleryIDs, id: \.self) { id in
-                                if let tile = store.items.first(where: { $0.id == id }) {
-                                    Button { browseTo(id) } label: {
-                                        VaultGridCell(item: tile, decorations: false)
-                                            .frame(width: id == itemID ? 44 : 36, height: id == itemID ? 44 : 36)
-                                            .padding(2).overlay(RoundedRectangle(cornerRadius: 7).stroke(id == itemID ? Sky.blue : .clear, lineWidth: 2))
-                                    }.buttonStyle(.plain).id(id)
+    private func videoPreview(_ player: AVPlayer) -> some View {
+        GeometryReader { proxy in
+            VideoPlayer(player: player)
+                .onDisappear { player.pause() }
+                .simultaneousGesture(DragGesture(minimumDistance: 36).onEnded { drag in
+                    let delta = drag.translation
+                    guard drag.startLocation.x > 28, drag.startLocation.y < proxy.size.height - 84,
+                          abs(delta.width) >= 70, abs(delta.width) > 2 * abs(delta.height) else { return }
+                    browse(delta.width < 0 ? 1 : -1)
+                })
+        }
+    }
+
+    private var filmstrip: some View {
+        GeometryReader { proxy in
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 4) {
+                        ForEach(galleryIDs, id: \.self) { id in
+                            if let tile = store.items.first(where: { $0.id == id }) {
+                                Button { browseTo(id) } label: {
+                                    VaultGridCell(item: tile, decorations: false)
+                                        .frame(width: 40, height: 40)
+                                        .overlay {
+                                            if tile.mediaKind == .video {
+                                                Image(systemName: "play.fill").font(.caption2)
+                                                    .foregroundStyle(.white).shadow(radius: 2)
+                                            }
+                                        }
+                                        .padding(3)
+                                        .overlay(RoundedRectangle(cornerRadius: 8)
+                                            .stroke(id == itemID ? Sky.blue : .clear, lineWidth: 2))
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tile.title)
+                                .accessibilityAddTraits(id == itemID ? .isSelected : [])
+                                .id(id)
                             }
-                        }.padding(.horizontal, 14)
-                    }.frame(height: 55)
-                    .onAppear { reader.scrollTo(itemID, anchor: .center) }
-                    .onChange(of: itemID) { id in reader.scrollTo(id, anchor: .center) }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: proxy.size.width)
                 }
-            }
-            HStack(spacing: 16) {
-                Button { browse(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 41) }
-                    .accessibilityLabel("上一项").disabled(index == 0)
-                Text("\(index + 1) / \(galleryIDs.count)").font(.footnote.monospacedDigit())
-                    .accessibilityIdentifier("gallery-position")
-                Button { browse(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 41) }
-                    .accessibilityLabel("下一项").disabled(index + 1 >= galleryIDs.count)
-                if let player {
-                    Button { muted.toggle(); player.isMuted = muted } label: {
-                        Image(systemName: muted ? "speaker.slash" : "speaker.wave.2").frame(width: 44, height: 41)
-                    }.accessibilityLabel(muted ? "开启声音" : "关闭声音").accessibilityIdentifier("video-mute")
-                }
+                .onAppear { reader.scrollTo(itemID, anchor: .center) }
+                .onChange(of: itemID) { id in reader.scrollTo(id, anchor: .center) }
             }
         }
+        .frame(height: 56)
     }
 
     private func actions(_ item: VaultItem) -> some View {
@@ -1238,6 +1256,7 @@ struct VaultDetailView: View {
 
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
+    let browse: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> Coordinator {
@@ -1259,6 +1278,7 @@ private struct ZoomableImage: UIViewRepresentable {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         imageView.isAccessibilityElement = true
         imageView.accessibilityLabel = "私人照片"
+        imageView.accessibilityIdentifier = "preview-photo-content"
         scrollView.addSubview(imageView)
 
         NSLayoutConstraint.activate([
@@ -1275,17 +1295,37 @@ private struct ZoomableImage: UIViewRepresentable {
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.didDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         scrollView.addGestureRecognizer(doubleTap)
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.didSwipe(_:)))
+            swipe.direction = direction
+            swipe.delegate = context.coordinator
+            scrollView.addGestureRecognizer(swipe)
+        }
         return scrollView
     }
 
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
         context.coordinator.imageView?.image = image
         context.coordinator.reduceMotion = reduceMotion
+        context.coordinator.browse = browse
     }
 
-    final class Coordinator: NSObject, UIScrollViewDelegate {
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
         weak var imageView: UIImageView?
         var reduceMotion = false
+        var browse: ((Int) -> Void)?
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let scroll = gestureRecognizer.view as? UIScrollView else { return false }
+            // Leave edge-back navigation and panning a magnified photo to UIKit.
+            return touch.location(in: scroll).x > 28 && scroll.zoomScale <= scroll.minimumZoomScale + 0.01
+        }
+
+        @objc func didSwipe(_ recognizer: UISwipeGestureRecognizer) {
+            guard let scroll = recognizer.view as? UIScrollView, !scroll.isZooming,
+                  scroll.zoomScale <= scroll.minimumZoomScale + 0.01 else { return }
+            browse?(recognizer.direction == .left ? 1 : -1)
+        }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             imageView

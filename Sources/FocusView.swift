@@ -8,8 +8,8 @@ struct FocusView: View {
     @State private var showReminders = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var taskName = "计时"
-    @State private var durationInput = "25"
-    @State private var lastValidMinutes = 25
+    @State private var durationInput = String(FocusTimerState.defaultMinutes)
+    @State private var confirmedMinutes = FocusTimerState.defaultMinutes
     @AppStorage("vault-entry-practice-needed") private var entryPractice = false
     @State private var practiceError = false
     @FocusState private var focusedField: Field?
@@ -29,7 +29,9 @@ struct FocusView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
-                    timerDial
+                    if focusedField != .duration || vertical != .compact {
+                        timerDial
+                    }
                     HStack {
                         Text("计时时长").font(.headline)
                         Spacer(minLength: 4)
@@ -49,7 +51,7 @@ struct FocusView: View {
                             }.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
-                    primaryControls.padding(.top, 8)
+                    if !isEditable { primaryControls.padding(.top, 8) }
                 }
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 22).padding(.vertical, 18)
@@ -58,6 +60,15 @@ struct FocusView: View {
             .background(Sky.wash.ignoresSafeArea())
             .toolbarBackground(.hidden, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isEditable {
+                    primaryControls
+                        .frame(maxWidth: 480)
+                        .padding(.horizontal, 22).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(.regularMaterial)
+                }
+            }
             .safeAreaInset(edge: .top) {
                 if entryPractice {
                     VStack(alignment: .leading, spacing: 8) {
@@ -73,6 +84,7 @@ struct FocusView: View {
                 }
             }
             .navigationTitle("计时器")
+            .navigationBarTitleDisplayMode(focusedField == .duration ? .inline : .automatic)
             .confirmationDialog("计时结束提醒", isPresented: $showReminders, titleVisibility: .visible) {
                 Button(store.remindersEnabled ? "关闭提醒" : "开启提醒") { store.remindersEnabled.toggle() }
                 Button("取消", role: .cancel) {}
@@ -84,49 +96,49 @@ struct FocusView: View {
                     }.accessibilityLabel("计时结束提醒")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
+                    Button("完成") { cancelInput() }
+                    Spacer()
                     if focusedField == .duration {
-                        Button("确认") { startOrUnlock() }
+                        Button("确认") { submitInput(start: false) }
+                            .fontWeight(.semibold)
                             .accessibilityIdentifier("timer-confirm-input")
                     }
-                    Spacer()
-                    Button("完成") { discardLongInput(); focusedField = nil }
                 }
             }
             .onAppear {
                 taskName = store.state.taskName == "专注任务" ? "计时" : store.state.taskName
-                lastValidMinutes = max(1, store.state.plannedSeconds / 60)
-                durationInput = String(lastValidMinutes)
+                resetDuration()
             }
             .onChange(of: scenePhase) { phase in
-                if phase == .background { discardLongInput(); focusedField = nil }
+                if phase == .background { resetDuration() }
             }
-            .onDisappear { discardLongInput() }
+            .onDisappear { cancelInput() }
+            .onChange(of: store.state.phase) { phase in
+                if phase == .idle || phase == .finished { resetDuration() }
+            }
             .onChange(of: focusedField) { field in
-                if field == .duration,
-                   durationInput == String(lastValidMinutes) {
-                    durationInput = ""
-                } else if field != .duration,
-                          durationInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    durationInput = String(lastValidMinutes)
-                }
+                durationInput = field == .duration ? "" : String(confirmedMinutes)
             }
         }
     }
 
-    private func discardLongInput() {
-        if durationInput.count > 4 { durationInput = String(lastValidMinutes) }
+    private func resetDuration() {
+        confirmedMinutes = store.state.displayMinutes
+        cancelInput()
+    }
+
+    private func cancelInput() {
+        durationInput = String(confirmedMinutes)
+        focusedField = nil
     }
 
     private var dialSeconds: Int {
         guard isEditable else { return store.remainingSeconds }
-        if let value = Int(durationInput), (1...1440).contains(value), durationInput.count <= 4 {
-            return value * 60
-        }
-        return lastValidMinutes * 60
+        return (FocusTimerState.minutes(from: durationInput) ?? confirmedMinutes) * 60
     }
 
     private var timerDial: some View {
-        let side: CGFloat = vertical == .compact ? 209 : 308
+        let side: CGFloat = focusedField == .duration ? 158 : (vertical == .compact ? 209 : 308)
         let fraction = isEditable ? min(1, Double(dialSeconds) / 3600) : max(0, min(1, 1 - store.progress))
         return ZStack {
             SkyDial(fraction: fraction)
@@ -156,18 +168,18 @@ struct FocusView: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .lineLimit(1).minimumScaleFactor(0.65)
-            .padding(.horizontal, side < 240 ? 39 : 45)
+            .padding(.horizontal, side < 180 ? 20 : (side < 240 ? 39 : 45))
         }
         .frame(maxWidth: side).aspectRatio(1, contentMode: .fit)
         .contentShape(Circle())
         .onLongPressGesture(minimumDuration: 0.8) {
             Task {
-                if await authStore.verifyBiometrics() { discardLongInput(); onVaultUnlocked() }
+                if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }
             }
         }
         .accessibilityAction(named: Text("使用设备认证")) {
             Task {
-                if await authStore.verifyBiometrics() { discardLongInput(); onVaultUnlocked() }
+                if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }
             }
         }
     }
@@ -179,14 +191,14 @@ struct FocusView: View {
                 .keyboardType(.numberPad)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .submitLabel(.go)
+                .submitLabel(.done)
                 .focused($focusedField, equals: .duration)
                 .frame(minWidth: 92, maxWidth: 180)
                 .onChange(of: durationInput) { newValue in
                     let digits = newValue.filter { $0 >= "0" && $0 <= "9" }
                     if digits != newValue { durationInput = digits }
                 }
-                .onSubmit { startOrUnlock() }
+                .onSubmit { submitInput(start: false) }
                 .accessibilityIdentifier("timer-duration")
             Text("分钟")
             Image(systemName: "pencil").font(.footnote)
@@ -200,7 +212,7 @@ struct FocusView: View {
     @ViewBuilder
     private var primaryControls: some View {
         if isEditable {
-            Button(action: startOrUnlock) {
+            Button { submitInput(start: true) } label: {
                 Label(store.state.phase == .finished ? "再次计时" : "开始计时", systemImage: "play.fill")
             }
             .buttonStyle(SkyAction())
@@ -226,7 +238,7 @@ struct FocusView: View {
                 let chosen = durationInput == String(minutes)
                 Button {
                     focusedField = nil
-                    lastValidMinutes = minutes
+                    confirmedMinutes = minutes
                     durationInput = String(minutes)
                 } label: {
                     Text("\(minutes) 分钟").font(.subheadline.weight(chosen ? .semibold : .regular))
@@ -264,30 +276,24 @@ struct FocusView: View {
         return String(format: "%02d:%02d", minutes, remainder)
     }
 
-    private func startOrUnlock() {
-        let input = durationInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        focusedField = nil
+    private func submitInput(start: Bool) {
+        let input = durationInput
         if VaultAuthStore.isValidPasscode(input), authStore.verify(input, quietly: true) {
             entryPractice = false
-            durationInput = String(lastValidMinutes)
+            cancelInput()
             onVaultUnlocked()
             return
         }
-        if entryPractice {
-            discardLongInput()
-            practiceError = true
-            return
-        }
-        guard isEditable else {
-            durationInput = String(lastValidMinutes)
+        guard !entryPractice, isEditable, let minutes = FocusTimerState.minutes(from: input) else {
+            if entryPractice { practiceError = true }
+            cancelInput()
             return
         }
 
-        if let minutes = Int(input), (1...1_440).contains(minutes) {
-            lastValidMinutes = minutes
-        }
-        durationInput = String(lastValidMinutes)
-        store.configure(taskName: taskName, seconds: lastValidMinutes * 60)
+        confirmedMinutes = minutes
+        cancelInput()
+        guard start else { return }
+        store.configure(taskName: taskName, seconds: minutes * 60)
         store.start()
     }
 }

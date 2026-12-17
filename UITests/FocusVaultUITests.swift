@@ -53,6 +53,92 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
+    func testDurationKeyboardAndPreviewLock() {
+        let app = XCUIApplication()
+        let passcode = "00837624"
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
+        app.launch()
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(passcode)
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        skip.tap()
+
+        let duration = app.textFields["timer-duration"]
+        let start = app.buttons["timer-start"]
+        let done = app.toolbars.buttons["完成"]
+        let confirm = app.buttons["timer-confirm-input"]
+        let keyboard = app.keyboards.firstMatch
+        duration.tap()
+        duration.typeText("1234")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertLessThanOrEqual(start.frame.maxY, keyboard.frame.minY + 1)
+        XCTAssertLessThan(done.frame.midX, confirm.frame.midX)
+        keepScreenshot("timer-keyboard-actions")
+        confirm.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertEqual(duration.value as? String, "1234")
+        XCTAssertFalse(app.staticTexts["计时中"].exists)
+        start.tap()
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
+        app.buttons["暂停"].tap()
+        XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments = ["-ui-seed-media"]
+        app.launch()
+        XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 15))
+        XCTAssertEqual(duration.value as? String, "1234")
+        app.buttons["结束"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(duration.waitForExistence(timeout: 15))
+        XCTAssertEqual(duration.value as? String, "25")
+        duration.tap()
+        duration.typeText(passcode)
+        done.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(duration.value as? String, "25")
+        XCTAssertTrue(start.isHittable)
+        duration.tap()
+        duration.typeText(passcode)
+        confirm.tap()
+        let photo = app.buttons.matching(identifier: "vault-media-link").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 12))
+        photo.tap()
+        checkPhotoSwipe(in: app)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(duration.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["detail-lock"].exists)
+        XCTAssertFalse(app.buttons["vault-lock"].exists)
+        XCTAssertEqual(duration.value as? String, "25")
+        keepScreenshot("timer-after-preview-background")
+    }
+
+    private func checkPhotoSwipe(in app: XCUIApplication) {
+        let photo = app.images["preview-photo-content"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["上一项"].exists)
+        XCTAssertFalse(app.buttons["下一项"].exists)
+        XCTAssertFalse(app.staticTexts["gallery-position"].exists)
+        let first = app.navigationBars["UI测试照片1.png"]
+        let second = app.navigationBars["UI测试照片2.png"]
+        let target = second.exists ? first : second
+        XCTAssertFalse(target.exists)
+        photo.swipeLeft()
+        XCTAssertTrue(target.waitForExistence(timeout: 6))
+        XCTAssertTrue(photo.waitForExistence(timeout: 6))
+        keepScreenshot("preview-swipe")
+    }
+
     func testFirstRunTimerAndVaultFlowFitsScreen() throws {
         let app = XCUIApplication()
         let passcode = "12345678"
@@ -120,9 +206,14 @@ final class FocusVaultUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app.swipeDown()
 
-        replaceText(in: duration, with: "11111111")
+        replaceText(in: duration, with: "000038")
         app.buttons["timer-start"].tap()
-        XCTAssertTrue(app.staticTexts["计时中"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(duration.value as? String, "25")
+        XCTAssertFalse(app.staticTexts["计时中"].exists)
+        replaceText(in: duration, with: "38")
+        app.buttons["timer-start"].tap()
+        XCTAssertTrue(app.staticTexts["计时中"].waitForExistence(timeout: 5))
         app.buttons["结束"].tap()
 
         let editableDuration = XCTNSPredicateExpectation(
@@ -138,11 +229,7 @@ final class FocusVaultUITests: XCTestCase {
         assertContained(vaultTitle, in: app)
         keepScreenshot("04-private-vault-media")
         app.buttons.matching(identifier: "vault-media-link").firstMatch.tap()
-        XCTAssertTrue(app.buttons["下一项"].waitForExistence(timeout: 5))
-        app.buttons["下一项"].tap()
-        XCTAssertTrue(app.buttons["上一项"].isEnabled)
-        XCTAssertTrue(app.staticTexts["gallery-position"].exists)
-        keepScreenshot("05-photo-detail-next")
+        checkPhotoSwipe(in: app)
         app.navigationBars.buttons["私人空间"].tap()
         XCTAssertTrue(vaultTitle.waitForExistence(timeout: 5))
 
@@ -195,7 +282,11 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons["import-save"].tap()
         XCTAssertTrue(app.staticTexts["已选择保留系统原件"].waitForExistence(timeout: 20))
         keepScreenshot("09-import-original-choice")
-        app.buttons["import-done"].tap()
+        let done = app.buttons["import-done"]
+        XCTAssertTrue(done.isHittable)
+        XCTAssertEqual(done.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 3)
+        XCTAssertGreaterThan(done.frame.midY, app.windows.firstMatch.frame.height * 0.65)
+        done.tap()
         XCTAssertTrue(app.navigationBars["旅行"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 5))
         keepScreenshot("10-imported-into-album")
@@ -204,11 +295,12 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["系统原件"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["已选择保留系统原件"].exists)
         keepScreenshot("13-original-state-retained")
-        app.navigationBars["系统原件"].buttons["完成"].tap()
+        // Return from a nested sheet without exposing either the sheet or its parent.
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(timerTitle.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["旅行"].exists)
+        XCTAssertFalse(app.navigationBars["系统原件"].exists)
         keepScreenshot("11-background-locked")
         replaceText(in: duration, with: "1")
         app.buttons["timer-start"].tap()
@@ -251,6 +343,9 @@ final class FocusVaultUITests: XCTestCase {
         let mute = app.buttons["video-mute"]
         XCTAssertTrue(mute.waitForExistence(timeout: 10))
         XCTAssertEqual(mute.label, "开启声音")
+        XCTAssertFalse(app.buttons["上一项"].exists)
+        XCTAssertFalse(app.buttons["下一项"].exists)
+        XCTAssertFalse(app.staticTexts["gallery-position"].exists)
         keepScreenshot("14-video-paused-muted")
         app.buttons["detail-more"].tap()
         app.buttons["名称与备注"].tap()
@@ -330,7 +425,13 @@ final class FocusVaultUITests: XCTestCase {
     }
 
     private func replaceText(in field: XCUIElement, with value: String) {
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
+        if field.identifier == "timer-duration" {
+            field.typeText(value)
+            XCTAssertEqual(field.value as? String, value)
+            return
+        }
         let rightEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
         rightEdge.tap()
         if let previous = field.value as? String, !previous.isEmpty {

@@ -8,13 +8,29 @@ enum FocusPhase: String, Codable {
 }
 
 struct FocusTimerState: Codable, Equatable {
+    static let defaultMinutes = 25
     var taskName = "计时"
-    var plannedSeconds = 25 * 60
-    var remainingWhenPaused = 25 * 60
+    var plannedSeconds = FocusTimerState.defaultMinutes * 60
+    var remainingWhenPaused = FocusTimerState.defaultMinutes * 60
     var endDate: Date?
     var startedAt: Date?
     var phase: FocusPhase = .idle
     var sessionID: UUID?
+
+    // Only an unfinished timer owns a duration across launches.
+    var displayMinutes: Int {
+        switch phase {
+        case .running, .paused: return max(1, plannedSeconds / 60)
+        case .idle, .finished: return Self.defaultMinutes
+        }
+    }
+
+    static func minutes(from input: String) -> Int? {
+        guard (1...4).contains(input.utf8.count),
+              input.utf8.allSatisfy({ (48...57).contains($0) }),
+              let value = Int(input), (1...1440).contains(value) else { return nil }
+        return value
+    }
 }
 
 struct FocusSession: Codable, Identifiable, Equatable {
