@@ -2,6 +2,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import Security
+import UIKit
 
 enum AppSecurityError: LocalizedError {
     case keychain(OSStatus)
@@ -138,8 +139,13 @@ final class VaultAuthStore: ObservableObject {
         let digest: Data
     }
 
-    private let authAccount = "vault-auth-v1"
-    private let keyAccount = "vault-key-v1"
+    private let authAccount: String
+    private let keyAccount: String
+    private let defaults: UserDefaults
+    private let vaultURL: URL
+    private let installationKey = "vault-setup-completed-v1"
+    private let biometricPreference = "vault-biometrics-enabled"
+    private let protectedDataAvailable: @MainActor () -> Bool
     private let hintKey = "vault-passcode-hint"
     private var failedAttempts = 0
     private var nextAllowedAttempt = Date.distantPast
@@ -148,8 +154,41 @@ final class VaultAuthStore: ObservableObject {
 
     @Published private(set) var isUnlocked = false
     @Published private(set) var lastError: String?
-    @Published private(set) var biometricsEnabled = UserDefaults.standard.bool(forKey: "vault-biometrics-enabled")
+    @Published private(set) var biometricsEnabled: Bool
     @Published private(set) var biometricBusy = false
+
+    init(vaultURL: URL = VaultLocalState.location(),
+         defaults: UserDefaults = .standard,
+         accountPrefix: String = "",
+         protectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable }) {
+        self.vaultURL = vaultURL
+        self.defaults = defaults
+        self.authAccount = accountPrefix + "vault-auth-v1"
+        self.keyAccount = accountPrefix + "vault-key-v1"
+        self.protectedDataAvailable = protectedDataAvailable
+        self.biometricsEnabled = defaults.bool(forKey: "vault-biometrics-enabled")
+    }
+
+    func launchMode() throws -> VaultLaunchMode {
+        guard protectedDataAvailable() else {
+            throw ValidationError("请先解锁 iPhone，再重试。")
+        }
+        let local = try VaultLocalState.inspect(vaultURL)
+        // 0.4.0 and earlier always wrote a hint (including the empty string) at setup.
+        // Entries for using the public timer are not proof of a configured vault.
+        let configured = local == .indexed || defaults.object(forKey: installationKey) != nil
+            || defaults.object(forKey: hintKey) != nil || defaults.bool(forKey: biometricPreference)
+        let auth = try SecureStore.get(account: authAccount)
+        let key = try SecureStore.get(account: keyAccount)
+        if auth == nil && key == nil && !configured { return .firstUse }
+        guard let auth, let key, key.count == 32,
+              let record = try? JSONDecoder().decode(AuthRecord.self, from: auth),
+              !record.salt.isEmpty, record.digest.count == 32,
+              (record.iterations ?? 1) > 0 else {
+            throw ValidationError("无法核对原有密码或密钥。请保留当前安装，确认签名及钥匙串权限后重试。")
+        }
+        return configured ? .existing : .reinstalled
+    }
 
     func setBiometricsEnabled(_ enabled: Bool) async throws {
         guard isUnlocked, !biometricBusy else { throw ValidationError("请先解锁私人空间。") }
@@ -165,7 +204,7 @@ final class VaultAuthStore: ObservableObject {
             try BiometricVaultKey.disable()
         }
         biometricsEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "vault-biometrics-enabled")
+        defaults.set(enabled, forKey: biometricPreference)
     }
 
     func verifyBiometrics() async -> Bool {
@@ -186,20 +225,16 @@ final class VaultAuthStore: ObservableObject {
         }
     }
 
-    var hasVault: Bool {
-        (try? SecureStore.get(account: authAccount)) != nil
-    }
-
     var hint: String {
-        UserDefaults.standard.string(forKey: hintKey) ?? ""
+        defaults.string(forKey: hintKey) ?? ""
     }
 
     static func isValidPasscode(_ value: String) -> Bool {
         value.count >= 6 && value.utf8.allSatisfy { (48...57).contains($0) }
     }
 
-    func create(passcode: String, confirmation: String, hint: String) throws {
-        guard !hasVault else { throw ValidationError("私人空间已存在，请使用原口令解锁。") }
+    func create(passcode: String, confirmation: String, hint: String, mode: VaultLaunchMode = .firstUse) throws {
+        guard mode != .existing else { throw ValidationError("私人空间已存在，请使用原口令解锁。") }
         guard passcode == confirmation else {
             throw ValidationError("两次输入的口令不一致。")
         }
@@ -217,9 +252,29 @@ final class VaultAuthStore: ObservableObject {
             iterations: iterations,
             digest: try CryptoBox.deriveKey(password: passcode, salt: salt, iterations: iterations)
         )
-        try SecureStore.set(try CryptoBox.randomData(count: 32), account: keyAccount)
-        try SecureStore.set(try JSONEncoder().encode(record), account: authAccount)
-        UserDefaults.standard.set(hint, forKey: hintKey)
+        let encoded = try JSONEncoder().encode(record)
+        let freshKey = try CryptoBox.randomData(count: 32)
+        // Recheck local evidence and Keychain availability when the user submits.
+        guard try launchMode() == mode else {
+            throw ValidationError("本机数据状态已变化。请重新打开 App，原密码和密钥已保留。")
+        }
+        let priorKey = try SecureStore.get(account: keyAccount)
+        try SecureStore.set(freshKey, account: keyAccount)
+        do {
+            try SecureStore.set(encoded, account: authAccount)
+        } catch {
+            if let priorKey { try SecureStore.set(priorKey, account: keyAccount) }
+            else { try SecureStore.delete(account: keyAccount) }
+            throw error
+        }
+        // A previous biometric key cannot unlock the fresh vault, even if cleanup fails.
+        lock()
+        if mode == .reinstalled && authAccount == "vault-auth-v1" { try? BiometricVaultKey.disable() }
+        biometricsEnabled = false
+        defaults.removeObject(forKey: biometricPreference)
+        defaults.set(hint, forKey: hintKey)
+        defaults.set(true, forKey: installationKey)
+        nextAllowedAttempt = .distantPast
         isUnlocked = true
         failedAttempts = 0
     }
@@ -277,7 +332,7 @@ final class VaultAuthStore: ObservableObject {
             digest: try CryptoBox.deriveKey(password: new, salt: salt, iterations: iterations)
         )
         try SecureStore.set(try JSONEncoder().encode(record), account: authAccount)
-        UserDefaults.standard.set(hint, forKey: hintKey)
+        defaults.set(hint, forKey: hintKey)
     }
 
     func lock() {

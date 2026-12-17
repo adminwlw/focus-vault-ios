@@ -32,8 +32,7 @@ final class VaultStore: ObservableObject {
 
     init(fileManager: FileManager = .default, directory: URL? = nil) {
         self.fileManager = fileManager
-        let applicationSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        rootURL = directory ?? applicationSupport.appendingPathComponent("PrivateVault", isDirectory: true)
+        rootURL = directory ?? VaultLocalState.location(in: fileManager)
         mediaURL = rootURL.appendingPathComponent("Media", isDirectory: true)
         thumbnailURL = rootURL.appendingPathComponent("Thumbnails", isDirectory: true)
         indexURL = rootURL.appendingPathComponent("index.vault")
@@ -59,8 +58,9 @@ final class VaultStore: ObservableObject {
         do {
             sessionID = UUID()
             keyData = key
+            let local = try VaultLocalState.inspect(rootURL, manager: fileManager)
             try prepareDirectories()
-            if fileManager.fileExists(atPath: indexURL.path) {
+            if local == .indexed {
                 let encrypted = try Data(contentsOf: indexURL)
                 let plaintext = try CryptoBox.open(encrypted, using: key)
                 if let index = try? JSONDecoder().decode(VaultIndex.self, from: plaintext) {

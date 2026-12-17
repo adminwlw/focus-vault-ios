@@ -267,7 +267,7 @@ struct FocusView: View {
     private func startOrUnlock() {
         let input = durationInput.trimmingCharacters(in: .whitespacesAndNewlines)
         focusedField = nil
-        if VaultAuthStore.isValidPasscode(input), authStore.hasVault, authStore.verify(input, quietly: true) {
+        if VaultAuthStore.isValidPasscode(input), authStore.verify(input, quietly: true) {
             entryPractice = false
             durationInput = String(lastValidMinutes)
             onVaultUnlocked()

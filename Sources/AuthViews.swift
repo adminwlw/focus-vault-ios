@@ -2,13 +2,12 @@ import SwiftUI
 
 struct VaultSetupView: View {
     @EnvironmentObject private var authStore: VaultAuthStore
-    @Environment(\.dismiss) private var dismiss
     @State private var passcode = ""
     @State private var confirmation = ""
     @State private var hint = ""
     @State private var errorMessage: String?
     @FocusState private var focusedField: Field?
-    var required = false
+    let mode: VaultLaunchMode
     let onCreated: () -> Void
 
     private enum Field: Hashable {
@@ -35,6 +34,11 @@ struct VaultSetupView: View {
                         Image(systemName: "lock.fill").font(.title).foregroundStyle(Sky.blue)
                             .frame(width: 62, height: 62).background(Sky.paper, in: Circle())
                             .shadow(color: Sky.blue.opacity(0.13), radius: 12, y: 6)
+                        if mode == .reinstalled {
+                            Text("本机没有原相册数据，请设置新密码。")
+                                .font(.headline).multilineTextAlignment(.center)
+                                .accessibilityIdentifier("reinstall-notice")
+                        }
                         Text("设置至少 6 位数字密码，建议使用 8 位以上。")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
@@ -91,11 +95,6 @@ struct VaultSetupView: View {
             .navigationTitle("设置私人空间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !required {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { dismiss() }
-                    }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("创建") { create() }
                         .disabled(!canCreate)
@@ -115,7 +114,6 @@ struct VaultSetupView: View {
                 Text(errorMessage ?? "未知错误")
             }
         }
-        .interactiveDismissDisabled(required || !passcode.isEmpty || !confirmation.isEmpty || !hint.isEmpty)
     }
 
     private func validationLabel(_ message: String) -> some View {
@@ -127,9 +125,8 @@ struct VaultSetupView: View {
 
     private func create() {
         do {
-            try authStore.create(passcode: passcode, confirmation: confirmation, hint: trimmedHint)
+            try authStore.create(passcode: passcode, confirmation: confirmation, hint: trimmedHint, mode: mode)
             focusedField = nil
-            dismiss()
             onCreated()
         } catch {
             errorMessage = error.localizedDescription

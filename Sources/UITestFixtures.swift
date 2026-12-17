@@ -5,11 +5,15 @@ import AVFoundation
 enum UITestFixtures {
     static func resetIfRequested() {
         #if targetEnvironment(simulator)
-        guard ProcessInfo.processInfo.arguments.contains("-ui-reset-state") else { return }
+        let args = ProcessInfo.processInfo.arguments
+        let fullReset = args.contains("-ui-reset-state")
+        guard fullReset || args.contains("-ui-reinstall-keep-keychain") else { return }
         if let bundle = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: bundle) }
-        try? SecureStore.delete(account: "vault-auth-v1")
-        try? SecureStore.delete(account: "vault-key-v1")
-        try? BiometricVaultKey.disable()
+        if fullReset {
+            try? SecureStore.delete(account: "vault-auth-v1")
+            try? SecureStore.delete(account: "vault-key-v1")
+            try? BiometricVaultKey.disable()
+        }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         try? FileManager.default.removeItem(at: support.appendingPathComponent("PrivateVault"))
         #endif

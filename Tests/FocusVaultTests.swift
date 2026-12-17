@@ -4,16 +4,15 @@ import XCTest
 final class FocusVaultTests: XCTestCase {
     @MainActor
     func testVaultAuthCreateLockAndVerify() throws {
-        try? SecureStore.delete(account: "vault-auth-v1")
-        try? SecureStore.delete(account: "vault-key-v1")
-        UserDefaults.standard.removeObject(forKey: "vault-passcode-hint")
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
-            try? SecureStore.delete(account: "vault-auth-v1")
-            try? SecureStore.delete(account: "vault-key-v1")
-            UserDefaults.standard.removeObject(forKey: "vault-passcode-hint")
+            try? SecureStore.delete(account: suite + "vault-auth-v1")
+            try? SecureStore.delete(account: suite + "vault-key-v1")
+            defaults.removePersistentDomain(forName: suite)
         }
-
-        let store = VaultAuthStore()
+        let store = VaultAuthStore(vaultURL: directory, defaults: defaults, accountPrefix: suite)
         try store.create(passcode: "12345678", confirmation: "12345678", hint: "旧提示")
         XCTAssertEqual(store.hint, "旧提示")
         store.lock()

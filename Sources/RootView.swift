@@ -7,10 +7,61 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showVault = false
-    @State private var showSetup = false
+    @State private var launchMode: VaultLaunchMode?
+    @State private var startupError: String?
     @State private var vaultError: String?
 
     var body: some View {
+        Group {
+            if let mode = launchMode {
+                if mode == .existing {
+                    publicTabs
+                } else {
+                    VaultSetupView(mode: mode) {
+                        authStore.lock()
+                        vaultStore.lock()
+                        UserDefaults.standard.set(true, forKey: "vault-entry-practice-needed")
+                        launchMode = .existing
+                    }
+                    .privacySensitive()
+                }
+            } else if let startupError {
+                VStack(spacing: 20) {
+                    Image(systemName: "lock.shield").font(.largeTitle).foregroundStyle(Sky.blue)
+                    Text("暂时无法确认本机数据").font(.title2.bold())
+                    Text(startupError).font(.body).foregroundStyle(.secondary)
+                    Button("重新检查", action: checkInstallation).buttonStyle(SkyAction())
+                }
+                .multilineTextAlignment(.center).padding(24)
+                .accessibilityIdentifier("vault-startup-unavailable")
+            } else {
+                ProgressView()
+            }
+        }
+        .background(PrivacyScreen().frame(width: 0, height: 0))
+        .onAppear { if launchMode == nil { checkInstallation() } }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                if launchMode == nil { checkInstallation() }
+                timerStore.refresh()
+                Task { await timerStore.refreshNotificationStatus() }
+            } else if newPhase == .background {
+                UserDefaults.standard.set(false, forKey: "vault-entry-practice-needed")
+                lockVault()
+            }
+        }
+    }
+
+    private func checkInstallation() {
+        do {
+            launchMode = try authStore.launchMode()
+            startupError = nil
+        } catch {
+            startupError = error.localizedDescription
+        }
+    }
+
+    private var publicTabs: some View {
         TabView {
             FocusView {
                 openUnlockedVault()
@@ -22,13 +73,6 @@ struct RootView: View {
 
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape") }
-        }
-        .sheet(isPresented: $showSetup) {
-            VaultSetupView(required: true) {
-                authStore.lock()
-                vaultStore.lock()
-                UserDefaults.standard.set(true, forKey: "vault-entry-practice-needed")
-            }
         }
         .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
             VaultView(onLock: lockVault)
@@ -42,19 +86,6 @@ struct RootView: View {
         } message: {
             Text(vaultError ?? "未知错误")
         }
-        .background(PrivacyScreen().frame(width: 0, height: 0))
-        .onAppear {
-            if !authStore.hasVault { showSetup = true }
-        }
-        .onChange(of: scenePhase) { newPhase in
-            if newPhase == .active {
-                timerStore.refresh()
-                Task { await timerStore.refreshNotificationStatus() }
-            } else if newPhase == .background {
-                UserDefaults.standard.set(false, forKey: "vault-entry-practice-needed")
-                lockVault()
-            }
-        }
     }
 
     private func openUnlockedVault() {
@@ -64,7 +95,6 @@ struct RootView: View {
             #if DEBUG
             try UITestFixtures.seedMedia(in: vaultStore)
             #endif
-            showSetup = false
             showVault = true
         } catch {
             authStore.lock()

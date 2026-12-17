@@ -7,6 +7,52 @@ final class FocusVaultUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    func testReinstallWithRetainedKeychain() {
+        let app = XCUIApplication()
+        let setup = app.navigationBars["设置私人空间"]
+        let timer = app.navigationBars["计时器"]
+        func create(_ value: String) {
+            let code = app.secureTextFields["setup-passcode"]
+            let again = app.secureTextFields["setup-confirmation"]
+            XCTAssertTrue(code.waitForExistence(timeout: 20))
+            code.tap()
+            code.typeText(value)
+            again.tap()
+            again.typeText(value)
+            app.buttons["setup-create"].tap()
+            XCTAssertTrue(timer.waitForExistence(timeout: 15))
+        }
+
+        app.launchArguments = ["-ui-reset-state"]
+        app.launch()
+        XCTAssertTrue(setup.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["reinstall-notice"].exists)
+        create("00123456")
+        app.terminate()
+
+        // Same Keychain, cleared app container, as after a deletion and reinstall.
+        app.launchArguments = ["-ui-reinstall-keep-keychain"]
+        app.launch()
+        XCTAssertTrue(setup.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["reinstall-notice"].waitForExistence(timeout: 8))
+        keepScreenshot("reinstall-new-passcode")
+        create("00998877")
+        app.terminate()
+
+        // A regular launch of an empty, already configured vault must not prompt again.
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(timer.waitForExistence(timeout: 20))
+        XCTAssertFalse(setup.exists)
+        let duration = app.textFields["timer-duration"]
+        duration.tap()
+        duration.typeText("00998877")
+        XCTAssertEqual(duration.value as? String, "00998877")
+        app.buttons["timer-confirm-input"].tap()
+        XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 12))
+        keepScreenshot("reinstall-unlocked")
+    }
+
     func testFirstRunTimerAndVaultFlowFitsScreen() throws {
         let app = XCUIApplication()
         let passcode = "12345678"
