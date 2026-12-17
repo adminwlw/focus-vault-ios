@@ -1,6 +1,7 @@
 import Foundation
 
-enum VaultLaunchMode: Equatable {
+enum VaultLaunchMode: String, Identifiable {
+    var id: String { rawValue }
     case firstUse
     case reinstalled
     case existing
