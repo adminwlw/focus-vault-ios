@@ -52,16 +52,14 @@ struct RootView: View {
             .interactiveDismissDisabled(true)
         }
         .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
-            Group {
-                if vaultStore.isLoaded {
-                    VaultView(onLock: lockVault).privacySensitive()
-                } else {
-                    Sky.paper.ignoresSafeArea()
+            // Keep the presenter alive while UIKit dismisses any nested sheets.
+            VaultView(onLock: lockVault)
+                .privacySensitive()
+                .opacity(vaultStore.isLoaded ? 1 : 0)
+                .allowsHitTesting(vaultStore.isLoaded)
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                    lockForBackground()
                 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-                lockForBackground()
-            }
         }
         .alert("无法打开私人空间", isPresented: Binding(
             get: { vaultError != nil },
@@ -120,9 +118,11 @@ struct RootView: View {
     }
 
     private func lockVault() {
+        // Scene, application and dismissal callbacks can all describe one exit.
+        guard showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
         showVault = false
         authStore.lock()
-        vaultStore.lock()
+        if vaultStore.isLoaded { vaultStore.lock() }
     }
 }
 

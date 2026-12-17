@@ -81,6 +81,7 @@ struct VaultView: View {
     var body: some View {
         presentedNavigation
             .onChange(of: store.albums) { names in
+                guard store.isLoaded else { return }
                 if let selectedAlbum, !names.contains(selectedAlbum) {
                     self.selectedAlbum = nil
                     finishSelection()

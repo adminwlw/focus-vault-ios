@@ -4,7 +4,7 @@ import UIKit
 // Cover the window, including full-screen presentations and sheets, before iOS takes its snapshot.
 struct PrivacyScreen: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
+        let view = WindowReference(frame: .zero)
         view.isUserInteractionEnabled = false
         context.coordinator.host = view
         return view
@@ -13,8 +13,17 @@ struct PrivacyScreen: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    // A full-screen cover can detach the presenting view from its window.
+    final class WindowReference: UIView {
+        weak var presentationWindow: UIWindow?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let window { presentationWindow = window }
+        }
+    }
+
     final class Coordinator: NSObject {
-        weak var host: UIView?
+        weak var host: WindowReference?
         private var shield: UIView?
 
         override init() {
@@ -24,7 +33,7 @@ struct PrivacyScreen: UIViewRepresentable {
         }
 
         @objc private func cover() {
-            guard shield == nil, let window = host?.window else { return }
+            guard shield == nil, let window = host?.presentationWindow else { return }
             let view = UIView(frame: window.bounds)
             view.backgroundColor = .systemBackground
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

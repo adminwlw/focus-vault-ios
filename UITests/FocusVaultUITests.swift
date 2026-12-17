@@ -114,13 +114,21 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 12))
         photo.tap()
         checkPhotoSwipe(in: app)
-        XCUIDevice.shared.press(.home)
-        app.activate()
+        backgroundAndReturn(app)
         XCTAssertTrue(duration.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["detail-lock"].exists)
         XCTAssertFalse(app.buttons["vault-lock"].exists)
         XCTAssertEqual(duration.value as? String, "25")
         keepScreenshot("timer-after-preview-background")
+    }
+
+    private func backgroundAndReturn(_ app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.textFields["timer-duration"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.state, .runningForeground)
     }
 
     private func checkPhotoSwipe(in app: XCUIApplication) {
@@ -287,8 +295,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已选择保留系统原件"].exists)
         keepScreenshot("13-original-state-retained")
         // Return from a nested sheet without exposing either the sheet or its parent.
-        XCUIDevice.shared.press(.home)
-        app.activate()
+        backgroundAndReturn(app)
         XCTAssertTrue(timerTitle.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["旅行"].exists)
         XCTAssertFalse(app.navigationBars["系统原件"].exists)
