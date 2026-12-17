@@ -24,6 +24,8 @@
     <false/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>NSAlarmKitUsageDescription</key>
+    <string>允许计时结束时响铃，即使手机已锁屏、静音或开启专注模式。</string>
     <key>NSCameraUsageDescription</key>
     <string>用于将新拍摄的照片直接保存到私人空间。</string>
     <key>NSFaceIDUsageDescription</key>

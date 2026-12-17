@@ -11,7 +11,7 @@ struct FocusVaultApp: App {
         #if DEBUG
         UITestFixtures.resetIfRequested()
         #endif
-        _timerStore = StateObject(wrappedValue: FocusTimerStore())
+        _timerStore = StateObject(wrappedValue: FocusTimerStore.shared)
         _authStore = StateObject(wrappedValue: VaultAuthStore())
         _vaultStore = StateObject(wrappedValue: VaultStore())
     }

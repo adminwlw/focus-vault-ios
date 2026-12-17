@@ -1,39 +1,59 @@
-import Foundation
+import AlarmKit
+import UIKit
+import Combine
 import UserNotifications
 
 @MainActor
 final class FocusTimerStore: ObservableObject {
+    static let shared = FocusTimerStore()
+    private let alerts: TimerAlerts?
     private let stateKey = "focus-timer-state-v1"
-    private let remindersKey = "focus-reminders-v1"
+    private let remindersKey = "focus-reminders-v2"
     private let nowProvider: () -> Date
     private var ticker: Timer?
+    private var wasInBackground = false
 
     @Published private(set) var state = FocusTimerState()
     @Published private(set) var now: Date
     @Published private(set) var notificationsDenied = false
-    @Published var remindersEnabled: Bool {
+    @Published var alarmFallback = false
+    @Published var options: TimerAlertOptions {
         didSet {
-            UserDefaults.standard.set(remindersEnabled, forKey: remindersKey)
-            if remindersEnabled {
-                Task {
-                    let granted = await requestNotificationPermission()
-                    notificationsDenied = !granted
-                    if !granted { remindersEnabled = false }
-                }
-            } else {
-                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-timer"])
+            guard oldValue != options else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(options), forKey: remindersKey)
+            if !options.enabled {
+                alerts?.cancel()
+            } else if state.phase == .running {
+                scheduleReminder()
             }
+            Task { await refreshNotificationStatus() }
         }
     }
+    var remindersEnabled: Bool {
+        get { options.enabled }
+        set { options.enabled = newValue }
+    }
 
-    init(nowProvider: @escaping () -> Date = Date.init) {
+    init(nowProvider: @escaping () -> Date = Date.init, deliverAlerts: Bool = true) {
         self.nowProvider = nowProvider
         now = nowProvider()
-        remindersEnabled = UserDefaults.standard.bool(forKey: remindersKey)
+        let defaults = UserDefaults.standard
+        let saved = defaults.data(forKey: remindersKey).flatMap {
+            try? JSONDecoder().decode(TimerAlertOptions.self, from: $0)
+        }
+        options = saved ?? TimerAlertOptions(enabled: defaults.object(forKey: "focus-reminders-v1") as? Bool ?? true)
+        alerts = deliverAlerts ? TimerAlerts() : nil
         load()
-        refresh()
+        refresh(allowAlert: false)
         updateTicker()
-        Task { await refreshNotificationStatus() }
+        if deliverAlerts {
+            // A running timer from the previous version may still have the old one-shot request.
+            if state.phase == .running && saved == nil && !defaults.bool(forKey: "timer-alerts-migrated") {
+                scheduleReminder(requestPermission: false)
+            }
+            defaults.set(true, forKey: "timer-alerts-migrated")
+            Task { await refreshNotificationStatus() }
+        }
     }
 
     var remainingSeconds: Int {
@@ -74,8 +94,8 @@ final class FocusTimerStore: ObservableObject {
         state.remainingWhenPaused = state.plannedSeconds
         state.endDate = timestamp.addingTimeInterval(TimeInterval(state.plannedSeconds))
         state.phase = .running
-        scheduleNotification()
         save()
+        scheduleReminder()
         updateTicker()
     }
 
@@ -85,7 +105,7 @@ final class FocusTimerStore: ObservableObject {
         state.remainingWhenPaused = remainingSeconds
         state.endDate = nil
         state.phase = .paused
-        cancelNotification()
+        alerts?.cancel()
         save()
         updateTicker()
     }
@@ -96,8 +116,8 @@ final class FocusTimerStore: ObservableObject {
         now = timestamp
         state.endDate = timestamp.addingTimeInterval(TimeInterval(state.remainingWhenPaused))
         state.phase = .running
-        scheduleNotification()
         save()
+        scheduleReminder()
         updateTicker()
     }
 
@@ -108,7 +128,7 @@ final class FocusTimerStore: ObservableObject {
     }
 
     func reset() {
-        cancelNotification()
+        alerts?.cancel()
         now = nowProvider()
         state.phase = .idle
         state.endDate = nil
@@ -119,7 +139,7 @@ final class FocusTimerStore: ObservableObject {
         updateTicker()
     }
 
-    func refresh() {
+    func refresh(allowAlert: Bool = true) {
         now = nowProvider()
         if state.phase == .running, remainingSeconds == 0 {
             state.phase = .finished
@@ -128,6 +148,9 @@ final class FocusTimerStore: ObservableObject {
             state.sessionID = nil
             save()
             updateTicker()
+            if allowAlert && !wasInBackground && options.enabled && alerts != nil && UIApplication.shared.applicationState == .active {
+                alerts?.show(options: options)
+            }
         }
     }
 
@@ -135,9 +158,11 @@ final class FocusTimerStore: ObservableObject {
         ticker?.invalidate()
         ticker = nil
         guard state.phase == .running else { return }
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        ticker = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func load() {
@@ -153,30 +178,60 @@ final class FocusTimerStore: ObservableObject {
         defaults.set(try? JSONEncoder().encode(state), forKey: stateKey)
     }
 
-    private func requestNotificationPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-    }
-
     func refreshNotificationStatus() async {
+        if #available(iOS 26.0, *), options.useSystemAlarm {
+            let status = AlarmManager.shared.authorizationState
+            if status == .authorized && !alarmFallback {
+                notificationsDenied = false
+                return
+            }
+            if status == .denied { alarmFallback = true }
+        }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notificationsDenied = settings.authorizationStatus == .denied
+            || (options.sound && settings.authorizationStatus == .authorized && settings.soundSetting == .disabled)
     }
 
-    private func scheduleNotification() {
-        guard remindersEnabled, let endDate = state.endDate else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "计时完成"
-        content.body = "\(state.taskName) 已结束。"
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(
-            timeInterval: max(1, endDate.timeIntervalSinceNow),
-            repeats: false
-        )
-        let request = UNNotificationRequest(identifier: "focus-timer", content: content, trigger: trigger)
-        UNUserNotificationCenter.current().add(request)
+    private func scheduleReminder(requestPermission: Bool = true) {
+        guard let alerts, let endDate = state.endDate else { return }
+        alarmFallback = false
+        alerts.arm(at: endDate, options: options, requestPermission: requestPermission)
     }
 
-    private func cancelNotification() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-timer"])
+    func enteredBackground() {
+        wasInBackground = true
+        alerts?.background(options: options)
+    }
+
+    func becameActive() {
+        // Returning after a system dismissal must not replay the same alert.
+        refresh(allowAlert: false)
+        wasInBackground = false
+    }
+
+    func receivedInForeground(_ identifier: String) {
+        guard alerts?.matches(identifier) == true, options.enabled else { return }
+        refresh(allowAlert: false)
+        if state.phase == .finished { alerts?.show(options: options) }
+    }
+
+    func handleReminder(_ identifier: String, snooze: Bool) async {
+        guard alerts?.matches(identifier) == true else { return }
+        if snooze {
+            snoozeAlert()
+            await alerts?.waitForScheduling()
+        } else {
+            stopAlert()
+        }
+    }
+
+    func stopAlert() {
+        reset()
+    }
+
+    func snoozeAlert() {
+        reset()
+        configure(taskName: state.taskName, seconds: 5 * 60)
+        start()
     }
 }

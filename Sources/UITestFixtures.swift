@@ -9,6 +9,8 @@ enum UITestFixtures {
         let fullReset = args.contains("-ui-reset-state")
         guard fullReset || args.contains("-ui-reinstall-keep-keychain") else { return }
         if let bundle = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: bundle) }
+        // Keep permission prompts out of unrelated simulator gallery tests.
+        UserDefaults.standard.set(false, forKey: "focus-reminders-v1")
         if fullReset {
             try? SecureStore.delete(account: "vault-auth-v1")
             try? SecureStore.delete(account: "vault-key-v1")

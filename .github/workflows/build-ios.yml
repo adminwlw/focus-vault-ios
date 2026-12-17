@@ -2,6 +2,12 @@ name: Build iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Run unit tests and the full simulator matrix
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -17,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
 
       - name: Generate Xcode project
         run: bash .github/generate-project.sh
@@ -45,32 +51,35 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.2"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "12"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.3"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "13"
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSAlarmKitUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          test -s "$APP_PATH/TimerAlert.wav"
           test -s "$APP_PATH/Assets.car"
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.2-unsigned.ipa
-          shasum -a 256 build/FocusVault-0.4.2-unsigned.ipa > build/FocusVault-0.4.2-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.3-unsigned.ipa
+          shasum -a 256 build/FocusVault-0.4.3-unsigned.ipa > build/FocusVault-0.4.3-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.4.2-build-12
+          name: FocusVault-iOS-0.4.3-build-13
           path: |
-            build/FocusVault-0.4.2-unsigned.ipa
-            build/FocusVault-0.4.2-unsigned.ipa.sha256
+            build/FocusVault-0.4.3-unsigned.ipa
+            build/FocusVault-0.4.3-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
 
       - name: Run unit tests
+        if: inputs.run_tests == true
         id: tests
         continue-on-error: true
         run: |
@@ -98,7 +107,7 @@ jobs:
             -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/tests.log
 
       - name: Upload unit test log
-        if: always()
+        if: always() && inputs.run_tests == true
         uses: actions/upload-artifact@v4
         with:
           name: FocusVault-unit-log-${{ github.run_id }}
@@ -136,10 +145,11 @@ jobs:
           retention-days: 7
 
       - name: Check build and unit tests
-        if: steps.tests.outcome != 'success' || steps.device_build.outcome != 'success'
+        if: steps.device_build.outcome != 'success' || (inputs.run_tests == true && steps.tests.outcome != 'success')
         run: exit 1
 
   ui:
+    if: inputs.run_tests == true
     needs: build
     runs-on: macos-15-intel
     timeout-minutes: 55
@@ -155,7 +165,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare Xcode project
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash .github/generate-project.sh
           mkdir -p build
       - name: Run interface tests

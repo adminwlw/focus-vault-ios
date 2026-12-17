@@ -104,7 +104,7 @@ struct FocusView: View {
             }
             .onDisappear { cancelInput() }
             .onChange(of: store.state.phase) { phase in
-                if phase == .idle || phase == .finished { resetDuration() }
+                if phase != .paused { resetDuration() }
             }
             .onChange(of: focusedField) { field in
                 durationInput = field == .duration ? "" : String(confirmedMinutes)

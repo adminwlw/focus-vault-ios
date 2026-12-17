@@ -11,6 +11,19 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
+    private var reminderHelp: String {
+        if !timerStore.options.sound {
+            return "锁屏时仅发送无声通知。App 内振动需设备开启振动功能。"
+        }
+        if #available(iOS 26.0, *), timerStore.options.useSystemAlarm {
+            if !timerStore.alarmFallback {
+                return "首次计时请允许闹钟。锁屏后由系统闹钟提醒，静音或专注模式下也可能响铃。锁屏响铃时长和振动由系统控制。"
+            }
+            return "系统闹钟不可用，锁屏时改用最长 24 秒的通知音。请检查闹钟权限。"
+        }
+        return "锁屏时使用 24 秒通知音，声音和振动遵循系统设置。"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -26,22 +39,31 @@ struct SettingsView: View {
                 }.listRowBackground(Color.clear)
                 Section("提醒") {
                     Toggle("计时结束提醒", isOn: $timerStore.remindersEnabled)
-                    if timerStore.notificationsDenied {
-                        Text("通知权限已关闭。计时和秒表仍可正常使用，但后台结束时不会提醒。可在系统设置中重新开启。")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                        Button("打开系统设置") {
-                            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                            openURL(url)
+                    if timerStore.remindersEnabled {
+                        Toggle("响铃", isOn: $timerStore.options.sound)
+                        Toggle("App 内振动", isOn: $timerStore.options.vibration)
+                        Picker("提醒时长", selection: $timerStore.options.continuous) {
+                            Text("直到手动停止").tag(true)
+                            Text("24 秒").tag(false)
+                        }
+                        LabeledContent("稍后提醒", value: "5 分钟")
+                        Text(reminderHelp).font(.footnote).foregroundStyle(.secondary)
+                        if timerStore.notificationsDenied || (timerStore.alarmFallback && timerStore.options.useSystemAlarm) {
+                            if timerStore.notificationsDenied {
+                                Text("后台提醒或通知声音不可用，请在系统设置中检查权限。")
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
+                            Button("打开系统设置") {
+                                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                                openURL(url)
+                            }
                         }
                     }
-                    Text("只在开启时请求通知权限。关闭提醒不会影响计时和秒表。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
 
             }.scrollContentBackground(.hidden).background(Sky.wash.ignoresSafeArea())
             .navigationTitle("设置")
+            .task { await timerStore.refreshNotificationStatus() }
         }
     }
 }

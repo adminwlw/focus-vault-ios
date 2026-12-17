@@ -76,9 +76,10 @@ struct RootView: View {
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
                 if launchMode == nil { checkInstallation() }
-                timerStore.refresh()
+                timerStore.becameActive()
                 Task { await timerStore.refreshNotificationStatus() }
             } else if newPhase == .background {
+                timerStore.enteredBackground()
                 lockForBackground()
             }
         }

@@ -118,6 +118,32 @@ final class FocusVaultTests: XCTestCase {
     }
 
     @MainActor
+    func testTimerSnoozeReplacesFinishedSessionAndStopClearsIt() throws {
+        let defaults = UserDefaults.standard
+        let key = "focus-timer-state-v1"
+        let previous = defaults.data(forKey: key)
+        defaults.removeObject(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let timer = FocusTimerStore(nowProvider: { now }, deliverAlerts: false)
+        timer.configure(taskName: "测试", seconds: 60)
+        timer.start()
+        let oldID = try XCTUnwrap(timer.state.sessionID)
+        now.addTimeInterval(60)
+        timer.refresh()
+        XCTAssertEqual(timer.state.phase, .finished)
+        timer.snoozeAlert()
+        XCTAssertEqual(timer.remainingSeconds, 300)
+        XCTAssertEqual(timer.state.phase, .running)
+        XCTAssertNotEqual(oldID, timer.state.sessionID)
+        timer.stopAlert()
+        XCTAssertEqual(timer.state.phase, .idle)
+        XCTAssertNil(timer.state.endDate)
+        XCTAssertNil(timer.state.sessionID)
+    }
+
+    @MainActor
     func testTimerConfiguredDurationAndPauseResumeUseFreshClock() {
         let defaults = UserDefaults.standard
         let keys = ["focus-timer-state-v1", "focus-sessions-v1", "focus-reminders-v1"]
@@ -125,7 +151,7 @@ final class FocusVaultTests: XCTestCase {
         defer { keys.forEach { defaults.removeObject(forKey: $0) } }
 
         var current = Date(timeIntervalSince1970: 1_800_000_000)
-        let store = FocusTimerStore(nowProvider: { current })
+        let store = FocusTimerStore(nowProvider: { current }, deliverAlerts: false)
         store.configure(taskName: "回归测试", seconds: 120)
         store.start()
         XCTAssertEqual(store.remainingSeconds, 120)
