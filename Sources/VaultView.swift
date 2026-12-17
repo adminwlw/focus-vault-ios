@@ -45,8 +45,7 @@ struct VaultView: View {
     @State private var showDatePicker = false
     @State private var showOriginals = false
     @State private var confirmBatchExport = false
-    @State private var batchURLs: [URL] = []
-    @State private var showBatchShare = false
+    @State private var batchShare: VaultExport?
     @State private var preparingExport = false
     @State private var exportTask: Task<Void, Never>?
     let onLock: () -> Void
@@ -168,9 +167,7 @@ struct VaultView: View {
                 } catch { store.errorMessage = error.localizedDescription }
             }
             .sheet(isPresented: $showOriginals) { VaultOriginalsView(onLock: onLock) }
-            .sheet(isPresented: $showBatchShare, onDismiss: { store.cleanupTemporaryExports() }) {
-                ShareSheet(items: batchURLs) { store.cleanupTemporaryExports() }
-            }
+            .modifier(VaultSharePresenter(files: $batchShare))
             .sheet(isPresented: $showDatePicker) {
                 NavigationStack {
                     ScrollView {
@@ -776,16 +773,19 @@ struct VaultView: View {
     }
 
     private func prepareBatchExport() {
+        guard !preparingExport, batchShare == nil, !selectedIDs.isEmpty else { return }
         let ids = selectedIDs
         preparingExport = true
         exportTask = Task {
-            defer { preparingExport = false }
+            defer { preparingExport = false; exportTask = nil }
             do {
-                batchURLs = try await store.exportFiles(ids)
-                guard !Task.isCancelled, store.isLoaded else { return }
-                showBatchShare = true
+                let files = try await store.exportFiles(ids)
+                guard !Task.isCancelled, store.isLoaded else { files.cleanup(); return }
                 finishSelection()
-            } catch is CancellationError {} catch { store.errorMessage = error.localizedDescription }
+                batchShare = files
+            } catch is CancellationError {} catch {
+                if store.isLoaded, !Task.isCancelled { store.errorMessage = error.localizedDescription }
+            }
         }
     }
 
@@ -998,8 +998,9 @@ struct VaultDetailView: View {
     let onLock: () -> Void
     @State private var image: UIImage?
     @State private var player: AVPlayer?
-    @State private var exportURL: URL?
-    @State private var showShare = false
+    @State private var videoFile: VaultExport?
+    @State private var shareFiles: VaultExport?
+    @State private var shareTask: Task<Void, Never>?
     @State private var confirmExport = false
     @State private var confirmDelete = false
     @State private var loadError: String?
@@ -1094,17 +1095,11 @@ struct VaultDetailView: View {
         .sheet(isPresented: $showEditor) {
             if let item { VaultMetadataEditor(item: item, onLock: onLock) }
         }
-        .sheet(isPresented: $showShare) {
-            if let exportURL {
-                ShareSheet(items: [exportURL]) {
-                    if item?.mediaKind == .photo { store.cleanupTemporaryExports() }
-                }
-            }
-        }
+        .modifier(VaultSharePresenter(files: $shareFiles))
         .confirmationDialog("导出会产生新的可见副本", isPresented: $confirmExport, titleVisibility: .visible) {
             Button("继续导出") {
                 guard let item else { return }
-                Task { await prepareShare(item) }
+                prepareShare(item)
             }
             Button("取消", role: .cancel) {}
         } message: {
@@ -1132,7 +1127,8 @@ struct VaultDetailView: View {
         }
         .onDisappear {
             player?.pause()
-            store.cleanupTemporaryExports()
+            cancelSharePreparation()
+            if shareFiles == nil && !showEditor { releaseVideo() }
         }
     }
 
@@ -1210,8 +1206,12 @@ struct VaultDetailView: View {
             Button(action: onLock) { Label("锁定退出", systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
                 .accessibilityIdentifier("detail-lock")
             Spacer(minLength: 2)
-            Button { confirmExport = true } label: { Image(systemName: "square.and.arrow.up").frame(width: 42, height: 44) }
-                .accessibilityLabel("导出副本")
+            if shareTask != nil {
+                ProgressView().frame(width: 42, height: 44).accessibilityLabel("正在准备导出")
+            } else {
+                Button { confirmExport = true } label: { Image(systemName: "square.and.arrow.up").frame(width: 42, height: 44) }
+                    .accessibilityLabel("导出副本")
+            }
             if item.deletedAt == nil {
                 Button { tryAction { try store.toggleFavorite(item) } } label: {
                     Image(systemName: item.isFavorite ? "heart.fill" : "heart")
@@ -1230,9 +1230,14 @@ struct VaultDetailView: View {
 
     private func load(_ item: VaultItem) async {
         do {
+            if item.mediaKind == .video, videoFile != nil, player != nil { return }
+            let preview = try await store.exportFiles([item.id])
+            guard let url = preview.urls.first, !Task.isCancelled, itemID == item.id, store.isLoaded else {
+                preview.cleanup()
+                return
+            }
             if item.mediaKind == .photo {
-                let urls = try await store.exportFiles([item.id])
-                guard let url = urls.first else { throw ValidationError("项目已不存在。") }
+                defer { preview.cleanup() }
                 let data = try await VaultMediaFile.run { try Data(contentsOf: url) }
                 guard !Task.isCancelled, itemID == item.id, store.isLoaded else { return }
                 guard let decoded = UIImage(data: data) else {
@@ -1240,14 +1245,12 @@ struct VaultDetailView: View {
                 }
                 image = decoded
             } else {
-                let urls = try await store.exportFiles([item.id])
-                guard let url = urls.first, !Task.isCancelled, itemID == item.id, store.isLoaded else { return }
-                exportURL = url
+                videoFile = preview
                 muted = true
                 player = VaultPlayback.makePlayer(url: url)
             }
         } catch is CancellationError {} catch {
-            loadError = error.localizedDescription
+            if !Task.isCancelled, itemID == item.id, store.isLoaded { loadError = error.localizedDescription }
         }
     }
 
@@ -1258,21 +1261,39 @@ struct VaultDetailView: View {
 
     private func browseTo(_ target: UUID) {
         guard target != itemID else { return }
-        player?.pause()
-        exportURL = nil
-        player = nil
+        cancelSharePreparation()
+        releaseVideo()
         image = nil
-        store.cleanupTemporaryExports()
         itemID = target
     }
 
-    private func prepareShare(_ item: VaultItem) async {
-        do {
-            exportURL = try await store.exportFiles([item.id]).first
-            guard store.isLoaded, !Task.isCancelled else { return }
-            showShare = true
-        } catch {
-            loadError = error.localizedDescription
+    private func releaseVideo() {
+        player?.pause()
+        player = nil
+        videoFile?.cleanup()
+        videoFile = nil
+    }
+
+    private func cancelSharePreparation() {
+        shareTask?.cancel()
+        shareTask = nil
+    }
+
+    private func prepareShare(_ item: VaultItem) {
+        guard shareTask == nil, shareFiles == nil else { return }
+        player?.pause()
+        shareTask = Task {
+            defer { if !Task.isCancelled { shareTask = nil } }
+            do {
+                let files = try await store.exportFiles([item.id])
+                guard store.isLoaded, itemID == item.id, !Task.isCancelled else {
+                    files.cleanup()
+                    return
+                }
+                shareFiles = files
+            } catch is CancellationError {} catch {
+                if !Task.isCancelled, store.isLoaded, itemID == item.id { loadError = error.localizedDescription }
+            }
         }
     }
 
@@ -1659,20 +1680,4 @@ private struct CameraPicker: UIViewControllerRepresentable {
             parent.dismiss()
         }
     }
-}
-
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    var onComplete: () -> Void = {}
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        controller.view.accessibilityIdentifier = "vault-share-sheet"
-        controller.completionWithItemsHandler = { _, _, _, _ in
-            DispatchQueue.main.async { onComplete() }
-        }
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

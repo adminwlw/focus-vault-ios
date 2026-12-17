@@ -120,6 +120,16 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["vault-lock"].exists)
         XCTAssertEqual(duration.value as? String, "25")
         keepScreenshot("timer-after-preview-background")
+
+        replaceText(in: duration, with: passcode)
+        confirm.tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 12))
+        photo.tap()
+        XCTAssertTrue(app.images["preview-photo-content"].waitForExistence(timeout: 10))
+        app.buttons["导出副本"].tap()
+        app.buttons["继续导出"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
+        keepScreenshot("first-photo-export")
     }
 
     private func backgroundAndReturn(_ app: XCUIApplication) {

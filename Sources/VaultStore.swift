@@ -8,6 +8,17 @@ import UIKit
 import AVFoundation
 import CryptoKit
 
+// Each preview or share owns a separate temporary directory.
+struct VaultExport: Identifiable {
+    fileprivate let folder: URL
+    let urls: [URL]
+    var id: URL { folder }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+
 @MainActor
 final class VaultStore: ObservableObject {
     private let fileManager: FileManager
@@ -442,11 +453,15 @@ final class VaultStore: ObservableObject {
         return url
     }
 
-    func exportFiles(_ ids: Set<UUID>) async throws -> [URL] {
+    func exportFiles(_ ids: Set<UUID>) async throws -> VaultExport {
         guard let keyData, isLoaded else { throw ValidationError("请先解锁私人空间。") }
         let session = sessionID
         let targets = items.filter { ids.contains($0.id) }
-        let folder = exportURL.appendingPathComponent(UUID().uuidString)
+        guard !ids.isEmpty, targets.count == ids.count else {
+            throw ValidationError("所选项目已发生变化，请重新选择。")
+        }
+        try Task.checkCancellation()
+        let folder = exportURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true,
                                         attributes: [.protectionKey: FileProtectionType.complete])
         var urls: [URL] = []
@@ -459,18 +474,19 @@ final class VaultStore: ObservableObject {
                 let output = folder.appendingPathComponent(name).appendingPathExtension(originalExtension)
                 let hash = try await VaultMediaFile.run { try VaultMediaFile.decrypt(source, to: output, key: keyData, requireChunked: item.isChunked == true) }
                 if let expected = item.contentDigest, expected != hash { throw AppSecurityError.invalidCiphertext }
+                try Task.checkCancellation()
                 guard sessionID == session, isLoaded else { throw CancellationError() }
+                let size = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size > 0, fileManager.isReadableFile(atPath: output.path) else {
+                    throw ValidationError("无法读取导出文件，请重试。")
+                }
                 urls.append(output)
             }
-            return urls
+            return VaultExport(folder: folder, urls: urls)
         } catch {
             try? fileManager.removeItem(at: folder)
             throw error
         }
-    }
-
-    func cleanupTemporaryExports() {
-        try? fileManager.removeItem(at: exportURL)
     }
 
     func toggleFavorite(_ item: VaultItem) throws {

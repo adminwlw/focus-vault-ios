@@ -41,7 +41,29 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertEqual(store.pendingOriginalItems.count, 1)
         XCTAssertEqual(try store.data(for: store.items[0]), bytes)
         let exported = try await store.exportFiles([first.id])
-        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(exported.first)), bytes)
+        let file = try XCTUnwrap(exported.urls.first)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let another = try await store.exportFiles([first.id])
+        XCTAssertNotEqual(another.id, exported.id)
+        exported.cleanup()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(another.urls.first)), bytes)
+        another.cleanup()
+        for missing in [Set<UUID>(), Set([first.id, UUID()])] {
+            do {
+                _ = try await store.exportFiles(missing)
+                XCTFail("Empty or partial exports must not open a share sheet")
+            } catch is ValidationError {}
+        }
+    }
+
+    func testOnlyCompletedPhotoLibrarySaveShowsSuccess() {
+        XCTAssertEqual(VaultShareNotice.result(activity: .saveToCameraRoll, completed: true, error: nil), .saved)
+        XCTAssertNil(VaultShareNotice.result(activity: .saveToCameraRoll, completed: false, error: nil))
+        XCTAssertNil(VaultShareNotice.result(activity: .airDrop, completed: true, error: nil))
+        XCTAssertNil(VaultShareNotice.result(activity: nil, completed: false, error: nil))
+        XCTAssertEqual(VaultShareNotice.result(activity: .saveToCameraRoll, completed: true,
+                                               error: ValidationError("无法写入")), .failed)
     }
 
     func testLegacyFingerprintIsComparedBeforeAddingDuplicate() async throws {
