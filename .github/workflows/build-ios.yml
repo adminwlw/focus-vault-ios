@@ -46,7 +46,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.2"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "10"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "11"
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
@@ -63,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.4.2-build-10
+          name: FocusVault-iOS-0.4.2-build-11
           path: |
             build/FocusVault-0.4.2-unsigned.ipa
             build/FocusVault-0.4.2-unsigned.ipa.sha256
@@ -80,7 +80,7 @@ jobs:
           import json
           devices = json.load(open('build/devices.json'))['devices']
           choices = [d for runtime, group in devices.items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
-          for name in ['iPhone 16 Pro', 'iPhone SE (3rd generation)', 'iPhone 16 Pro Max']:
+          for name in ['iPhone SE (3rd generation)', 'iPhone 16 Pro', 'iPhone 16 Pro Max']:
               if any(d['name'] == name for d in choices):
                   print(next(d['udid'] for d in choices if d['name'] == name))
                   break

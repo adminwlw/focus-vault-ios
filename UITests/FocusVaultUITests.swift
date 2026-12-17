@@ -45,6 +45,9 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(timer.waitForExistence(timeout: 20))
         XCTAssertFalse(setup.exists)
         let duration = app.textFields["timer-duration"]
+        XCTAssertTrue(duration.waitForExistence(timeout: 5))
+        XCTAssertTrue(duration.isHittable)
+        keepScreenshot("reinstall-entry-practice")
         duration.tap()
         duration.typeText("00998877")
         XCTAssertEqual(duration.value as? String, "00998877")

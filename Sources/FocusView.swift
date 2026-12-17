@@ -29,9 +29,11 @@ struct FocusView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: focusedField == .duration ? 14 : 22) {
-                    if focusedField != .duration {
+                    if entryPractice {
+                        practiceHint
+                    } else if focusedField != .duration {
                         timerDial
-                    } else if vertical != .compact && !entryPractice && !dynamicTypeSize.isAccessibilitySize {
+                    } else if vertical != .compact && !dynamicTypeSize.isAccessibilitySize {
                         compactDial
                     }
                     HStack {
@@ -71,22 +73,8 @@ struct FocusView: View {
                         .background(.regularMaterial)
                 }
             }
-            .safeAreaInset(edge: .top) {
-                if entryPractice {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("练习进入私人空间").font(.headline)
-                        Text(practiceError ? "请在时长框输入刚设置的完整口令，再点键盘“确认”。" : "点计时时长，输入刚设置的口令，再点键盘“确认”。平时输入普通分钟数即可计时。")
-                            .font(.subheadline)
-                        Button("暂不练习") { entryPractice = false }
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.regularMaterial)
-                    .accessibilityIdentifier("entry-practice-hint")
-                }
-            }
             .navigationTitle("计时器")
-            .navigationBarTitleDisplayMode(focusedField == .duration ? .inline : .automatic)
+            .navigationBarTitleDisplayMode(entryPractice || focusedField == .duration ? .inline : .automatic)
             .confirmationDialog("计时结束提醒", isPresented: $showReminders, titleVisibility: .visible) {
                 Button(store.remindersEnabled ? "关闭提醒" : "开启提醒") { store.remindersEnabled.toggle() }
                 Button("取消", role: .cancel) {}
@@ -122,6 +110,19 @@ struct FocusView: View {
                 durationInput = field == .duration ? "" : String(confirmedMinutes)
             }
         }
+    }
+
+    private var practiceHint: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("练习进入私人空间").font(.headline)
+            Text(practiceError ? "请在时长框输入刚设置的完整口令，再点键盘“确认”。" : "点计时时长，输入刚设置的口令，再点键盘“确认”。平时输入普通分钟数即可计时。")
+                .font(.subheadline)
+            Button("暂不练习") { entryPractice = false }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityIdentifier("entry-practice-hint")
     }
 
     private func resetDuration() {
