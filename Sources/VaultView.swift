@@ -233,15 +233,10 @@ struct VaultView: View {
     private var albumBrowser: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if moving {
-                    HStack {
-                        Text("已选 \(movingIDs.count) 项").foregroundStyle(.secondary)
-                        Spacer()
-                        if store.activeItems.contains(where: { movingIDs.contains($0.id) && $0.albumName != nil }) {
-                            Button("移出当前相册") { chooseAlbum(nil) }
-                        }
-                    }
-                    .font(.subheadline).frame(minHeight: 40)
+                if moving && store.activeItems.contains(where: { movingIDs.contains($0.id) && $0.albumName != nil }) {
+                    Button("移出当前相册") { chooseAlbum(nil) }
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
                 }
                 VaultAlbumGrid(query: moving ? "" : searchText, editable: !moving) { album in
                     chooseAlbum(album)
@@ -516,6 +511,7 @@ struct VaultView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("vault-select-cell")
+            .accessibilityAddTraits(selectedIDs.contains(item.id) ? .isSelected : [])
             .background {
                 GeometryReader { geo in
                     Color.clear.preference(key: VaultGridFrames.self,
@@ -674,41 +670,33 @@ struct VaultView: View {
     }
 
     private var selectionBar: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("已选 \(selectedIDs.count) 项").font(.footnote.monospacedDigit())
-                Spacer()
-                Button(action: onLock) { Label("锁定退出", systemImage: "lock") }
+        HStack(spacing: 4) {
+            Button {
+                tryAction {
+                    try store.setFavorite(selectedIDs, value: true)
+                    finishSelection()
+                }
+            } label: { Label("收藏", systemImage: "heart") }
+            Button { movingIDs = selectedIDs } label: {
+                Label("移动", systemImage: "folder")
             }
-            HStack(spacing: 4) {
-                Button {
-                    tryAction {
-                        try store.setFavorite(selectedIDs, value: true)
-                        finishSelection()
-                    }
-                } label: { Label("收藏", systemImage: "heart") }
-                Button { movingIDs = selectedIDs } label: {
-                    Label("移动", systemImage: "folder")
-                }
-                Button { confirmBatchExport = true } label: {
-                    Label("导出", systemImage: "square.and.arrow.up")
-                }
-                .vaultExportMenu(isPresented: $confirmBatchExport, count: selectedIDs.count,
-                                 destination: $batchDestination)
-                Button(role: .destructive) { confirmBatchDelete = true } label: {
-                    Label("删除", systemImage: "trash")
-                }
-                .vaultTrashMenu(isPresented: $confirmBatchDelete, count: selectedIDs.count) {
-                    tryAction {
-                        try store.moveToTrash(selectedIDs)
-                        finishSelection()
-                    }
+            Button { confirmBatchExport = true } label: {
+                Label("导出", systemImage: "square.and.arrow.up")
+            }
+            .vaultExportMenu(isPresented: $confirmBatchExport, count: selectedIDs.count,
+                             destination: $batchDestination)
+            Button(role: .destructive) { confirmBatchDelete = true } label: {
+                Label("删除", systemImage: "trash")
+            }
+            .vaultTrashMenu(isPresented: $confirmBatchDelete, count: selectedIDs.count) {
+                tryAction {
+                    try store.moveToTrash(selectedIDs)
+                    finishSelection()
                 }
             }
-            .labelStyle(VaultBottomActionStyle())
-            .disabled(selectedIDs.isEmpty)
-            .frame(maxWidth: .infinity)
         }
+        .labelStyle(VaultBottomActionStyle())
+        .disabled(selectedIDs.isEmpty)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -845,7 +833,6 @@ struct VaultGridCell: View {
             }
             .accessibilityLabel("\(item.mediaKind == .photo ? "照片" : "视频")，\(item.title)")
             .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: "，"))
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
