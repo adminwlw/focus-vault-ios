@@ -127,11 +127,6 @@ final class FocusVaultUITests: XCTestCase {
         photo.tap()
         XCTAssertTrue(app.images["preview-photo-content"].waitForExistence(timeout: 10))
         app.buttons["导出副本"].tap()
-        let panel = app.descendants(matching: .any)["vault-export-panel"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        XCTAssertEqual(panel.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 3)
-        XCTAssertEqual(panel.frame.midY, app.windows.firstMatch.frame.midY, accuracy: 5)
-        XCTAssertLessThanOrEqual(panel.frame.width, 337)
         XCTAssertTrue(app.buttons["保存到系统相册"].waitForExistence(timeout: 5))
         app.buttons["其他分享方式"].tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
@@ -380,6 +375,79 @@ final class FocusVaultUITests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(app.buttons["timer-start"].exists)
         keepScreenshot("12-large-text-timer")
+    }
+
+    func testGalleryMenuPlacement() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-tall-thumbnail", "-ui-seed-video"]
+        app.launch()
+        let code = "05936127"
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(code)
+        }
+        app.buttons["setup-create"].tap()
+        XCTAssertTrue(app.buttons["暂不练习"].waitForExistence(timeout: 12))
+        app.buttons["暂不练习"].tap()
+        replaceText(in: app.textFields["timer-duration"], with: code)
+        app.buttons["timer-confirm-input"].tap()
+
+        func inspect(_ title: String, screenshot: String) {
+            let action = app.buttons[title].firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 8))
+            XCTAssertTrue(action.isHittable)
+            assertContained(action, in: app)
+            keepScreenshot(screenshot)
+            let cancel = app.sheets.buttons["取消"].firstMatch
+            if cancel.exists && cancel.isHittable { cancel.tap() }
+            else { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.22)).tap() }
+            XCTAssertTrue(action.waitForNonExistence(timeout: 5))
+        }
+
+        let select = app.buttons.matching(identifier: "vault-select-day").firstMatch
+        XCTAssertTrue(select.waitForExistence(timeout: 20))
+        XCTAssertTrue(select.isHittable)
+        XCTAssertGreaterThanOrEqual(select.frame.height, 44)
+        keepScreenshot("01-gallery-tall-thumbnail")
+        select.tap()
+        XCTAssertTrue(app.staticTexts["已选 0 项"].waitForExistence(timeout: 6))
+        select.tap()
+        XCTAssertTrue(app.staticTexts["已选 3 项"].waitForExistence(timeout: 6))
+        keepScreenshot("02-selection-bar")
+        app.buttons["导出"].tap()
+        inspect("保存到系统相册", screenshot: "03-batch-export")
+        app.buttons["删除"].tap()
+        inspect("移动 3 个项目", screenshot: "04-batch-trash")
+        app.buttons["移动"].tap()
+        XCTAssertTrue(app.navigationBars["移动到相册"].waitForExistence(timeout: 6))
+        keepScreenshot("05-move-inline")
+        app.navigationBars.buttons["取消"].tap()
+        XCTAssertTrue(app.staticTexts["已选 3 项"].waitForExistence(timeout: 6))
+        app.navigationBars.buttons["取消"].tap()
+
+        let photo = app.buttons.matching(identifier: "vault-media-link")
+            .matching(NSPredicate(format: "label CONTAINS %@", "UI测试照片1")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 8))
+        photo.tap()
+        XCTAssertTrue(app.images["preview-photo-content"].waitForExistence(timeout: 10))
+        app.buttons["导出副本"].tap()
+        inspect("保存到系统相册", screenshot: "06-detail-export")
+        app.buttons["删除"].tap()
+        inspect("移到最近删除", screenshot: "07-detail-trash")
+        app.images["preview-photo-content"].swipeDown()
+        XCTAssertTrue(select.waitForExistence(timeout: 6))
+        let video = app.buttons.matching(identifier: "vault-media-link")
+            .matching(NSPredicate(format: "label CONTAINS %@", "UI测试视频")).firstMatch
+        video.tap()
+        let mute = app.buttons["video-mute"]
+        XCTAssertTrue(mute.waitForExistence(timeout: 10))
+        XCTAssertEqual(mute.label, "开启声音")
+        mute.tap()
+        let unmuted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "关闭声音"), object: mute)
+        XCTAssertEqual(XCTWaiter.wait(for: [unmuted], timeout: 5), .completed)
+        keepScreenshot("08-video-audio")
     }
 
     func testOrganizingVideoSearchTrashAndBatchExport() throws {

@@ -40,16 +40,6 @@ struct VaultAlbumGrid: View {
             Button("保存") { perform { try store.renameAlbum(album, to: name) } }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .confirmationDialog("删除相册？", isPresented: Binding(
-            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-        ), titleVisibility: .visible, presenting: deleting) { album in
-            Button("仅删除相册，保留项目", role: .destructive) {
-                perform { try store.deleteAlbum(album) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: { _ in
-            Text("照片和视频会保留在「全部」中。")
-        }
         .alert("操作失败", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("好", role: .cancel) {} }
@@ -86,10 +76,18 @@ struct VaultAlbumGrid: View {
                 .buttonStyle(.plain).accessibilityHidden(true)
                 if editable {
                     Menu { actions(album) } label: {
-                        Image(systemName: "ellipsis").frame(width: 40, height: 44).contentShape(Rectangle())
+                        Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("管理\(album)")
                     .accessibilityIdentifier("album-actions-\(album)")
+                    .confirmationDialog("删除相册？", isPresented: $deleting.presents(album), titleVisibility: .visible) {
+                        Button("仅删除相册，保留项目", role: .destructive) {
+                            perform { try store.deleteAlbum(album) }
+                        }
+                        Button("取消", role: .cancel) {}
+                    } message: {
+                        Text("照片和视频会保留在「全部」中。")
+                    }
                 }
             }
         }

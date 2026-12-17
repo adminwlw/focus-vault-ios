@@ -259,6 +259,25 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
+    func testVideoMuteFollowsExternalPlayerChanges() async throws {
+        let player = VaultPlayback.makePlayer(url: URL(fileURLWithPath: "/unused-test.mov"))
+        let audio = VaultVideoAudio(player: player)
+        XCTAssertEqual(audio.sound, .muted)
+        player.isMuted = false
+        for _ in 0..<50 where audio.sound == .muted {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNotEqual(audio.sound, .muted)
+        player.isMuted = true
+        for _ in 0..<50 where audio.sound != .muted {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(audio.sound, .muted)
+        XCTAssertEqual(VaultVideoSound(muted: false, volume: 1, output: 0), .silentOutput)
+        XCTAssertEqual(VaultVideoSound(muted: false, volume: 1, output: 0.5), .audible)
+        XCTAssertEqual(VaultVideoSound(muted: true, volume: 1, output: 0.5), .muted)
+    }
+
     func testVideoStartsPausedAndMuted() {
         let player = VaultPlayback.makePlayer(url: URL(fileURLWithPath: "/unused-test.mov"))
         XCTAssertTrue(player.isMuted)

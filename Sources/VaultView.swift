@@ -44,6 +44,7 @@ struct VaultView: View {
     @State private var showDatePicker = false
     @State private var showOriginals = false
     @State private var confirmBatchExport = false
+    @State private var batchDestination: VaultExportDestination?
     @State private var batchShare: VaultExport?
     let onLock: () -> Void
 
@@ -108,16 +109,7 @@ struct VaultView: View {
             } message: {
                 Text(store.errorMessage ?? "未知错误")
             }
-            .confirmationDialog("移到最近删除？", isPresented: $confirmBatchDelete, titleVisibility: .visible) {
-                Button("移动 \(selectedIDs.count) 个项目", role: .destructive) {
-                    tryAction { try store.moveToTrash(selectedIDs) }
-                    finishSelection()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("这些项目将在 30 天后自动永久删除。")
-            }
-            .modifier(VaultSharePresenter(isPresented: $confirmBatchExport, files: $batchShare,
+            .modifier(VaultSharePresenter(destination: $batchDestination, files: $batchShare,
                                           ids: selectedIDs, onLock: onLock, onPrepared: finishSelection))
     }
 
@@ -445,10 +437,20 @@ struct VaultView: View {
                 HStack(spacing: 5) {
                     Text(isSelecting ? (ids.isSubset(of: selectedIDs) ? "取消当天" : "全选当天") : "选择")
                     Image(systemName: "checkmark.circle")
-                }.font(.subheadline)
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Sky.blue)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 78, minHeight: 48)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("vault-select-day")
-        }.padding(.horizontal, 19).frame(minHeight: 48)
+        }
+        .padding(.leading, 19).padding(.trailing, 7)
+        .frame(minHeight: 48)
+        .background(Sky.paper)
+        .zIndex(1)
     }
 
     private var vaultContent: some View {
@@ -678,42 +680,39 @@ struct VaultView: View {
                 Spacer()
                 Button(action: onLock) { Label("锁定退出", systemImage: "lock") }
             }
-            selectionLayout {
-            Button {
-                tryAction { try store.setFavorite(selectedIDs, value: true) }
-                finishSelection()
-            } label: {
-                Label("收藏", systemImage: "heart")
+            HStack(spacing: 4) {
+                Button {
+                    tryAction {
+                        try store.setFavorite(selectedIDs, value: true)
+                        finishSelection()
+                    }
+                } label: { Label("收藏", systemImage: "heart") }
+                Button { movingIDs = selectedIDs } label: {
+                    Label("移动", systemImage: "folder")
+                }
+                Button { confirmBatchExport = true } label: {
+                    Label("导出", systemImage: "square.and.arrow.up")
+                }
+                .vaultExportMenu(isPresented: $confirmBatchExport, count: selectedIDs.count,
+                                 destination: $batchDestination)
+                Button(role: .destructive) { confirmBatchDelete = true } label: {
+                    Label("删除", systemImage: "trash")
+                }
+                .vaultTrashMenu(isPresented: $confirmBatchDelete, count: selectedIDs.count) {
+                    tryAction {
+                        try store.moveToTrash(selectedIDs)
+                        finishSelection()
+                    }
+                }
             }
+            .labelStyle(VaultBottomActionStyle())
             .disabled(selectedIDs.isEmpty)
-
-            Button { movingIDs = selectedIDs } label: { Label("移动", systemImage: "folder") }
-                .disabled(selectedIDs.isEmpty)
-
-            Button { confirmBatchExport = true } label: { Label("导出", systemImage: "square.and.arrow.up") }
-                .disabled(selectedIDs.isEmpty)
-            Button(role: .destructive) {
-                confirmBatchDelete = true
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-            .disabled(selectedIDs.isEmpty)
-            }
-            .font(.caption)
             .frame(maxWidth: .infinity)
         }
-        .labelStyle(.titleAndIcon)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .background(.regularMaterial)
-    }
-
-    private var selectionLayout: AnyLayout {
-        if dynamicTypeSize.isAccessibilitySize {
-            return AnyLayout(VStackLayout(alignment: .center, spacing: 12))
-        }
-        return AnyLayout(HStackLayout(alignment: .center, spacing: 16))
     }
 
     private var hasFilters: Bool {
@@ -751,8 +750,10 @@ struct VaultView: View {
                 Label("日期", systemImage: "calendar").labelStyle(.iconOnly)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityIdentifier("vault-calendar")
-            Button("选择", action: beginSelection)
-                .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
+            Button(action: beginSelection) {
+                Text("选择").frame(minWidth: 52, minHeight: 44).contentShape(Rectangle())
+            }
+            .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
         }
         .frame(minHeight: 44)
         .padding(.horizontal, 20).padding(.vertical, 6)
@@ -799,7 +800,7 @@ struct VaultGridCell: View {
             .aspectRatio(ratio, contentMode: .fit)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
                 } else {
                     Image(systemName: item.mediaKind == .video ? "play.rectangle.fill" : "photo")
                         .font(.title2).foregroundStyle(.secondary)
@@ -837,6 +838,7 @@ struct VaultGridCell: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: ratio > 1 ? 12 : 4))
+            .contentShape(Rectangle())
             .task(id: item.id) {
                 image = nil
                 if let data = try? store.thumbnailData(for: item) { image = UIImage(data: data) }
@@ -868,10 +870,11 @@ struct VaultDetailView: View {
     @State private var videoFile: VaultExport?
     @State private var shareFiles: VaultExport?
     @State private var confirmExport = false
+    @State private var exportDestination: VaultExportDestination?
     @State private var confirmDelete = false
+    @State private var confirmMoreDelete = false
     @State private var loadError: String?
     @State private var showEditor = false
-    @State private var muted = true
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.colorScheme) private var scheme
 
@@ -922,14 +925,8 @@ struct VaultDetailView: View {
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
                         if let player {
-                            Button {
-                                muted.toggle()
-                                player.isMuted = muted
-                            } label: {
-                                Image(systemName: muted ? "speaker.slash" : "speaker.wave.2")
-                            }
-                            .accessibilityLabel(muted ? "开启声音" : "关闭声音")
-                            .accessibilityIdentifier("video-mute")
+                            VaultVideoSoundButton(player: player)
+                                .id(ObjectIdentifier(player))
                         }
                         Menu {
                             Button("名称与备注") { showEditor = true }
@@ -943,22 +940,23 @@ struct VaultDetailView: View {
                             if item.deletedAt != nil {
                                 Button("恢复项目") { tryAction { try store.restore(item); dismiss() } }
                             } else {
-                            Button {
-                                tryAction { try store.toggleFavorite(item) }
-                            } label: {
-                                Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "heart.slash" : "heart")
-                            }
-                            Button(role: .destructive) {
-                                confirmDelete = true
-                            } label: {
-                                Label("移到最近删除", systemImage: "trash")
-                            }
+                                Button {
+                                    tryAction { try store.toggleFavorite(item) }
+                                } label: {
+                                    Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "heart.slash" : "heart")
+                                }
+                                Button(role: .destructive) {
+                                    confirmMoreDelete = true
+                                } label: {
+                                    Label("移到最近删除", systemImage: "trash")
+                                }
                             }
                         } label: {
                             Label("更多", systemImage: "ellipsis.circle")
                                 .labelStyle(.iconOnly)
                         }
                         .accessibilityIdentifier("detail-more")
+                        .vaultTrashMenu(isPresented: $confirmMoreDelete) { trash(item) }
                     }
                 }
                 .task(id: item.id) { await load(item) }
@@ -969,20 +967,8 @@ struct VaultDetailView: View {
         .sheet(isPresented: $showEditor) {
             if let item { VaultMetadataEditor(item: item, onLock: onLock) }
         }
-        .modifier(VaultSharePresenter(isPresented: $confirmExport, files: $shareFiles,
+        .modifier(VaultSharePresenter(destination: $exportDestination, files: $shareFiles,
                                       ids: [itemID], onLock: onLock))
-        .confirmationDialog("移到最近删除？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("移到最近删除", role: .destructive) {
-                guard let item else { return }
-                tryAction {
-                    try store.moveToTrash(item)
-                    dismiss()
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("项目将在 30 天后自动永久删除。")
-        }
         .alert("无法打开", isPresented: Binding(
             get: { loadError != nil },
             set: { if !$0 { loadError = nil } }
@@ -1017,7 +1003,7 @@ struct VaultDetailView: View {
     }
 
     private func returnToList() {
-        guard !confirmExport, shareFiles == nil, !showEditor, !confirmDelete else { return }
+        guard !confirmExport, shareFiles == nil, !showEditor, !confirmDelete, !confirmMoreDelete else { return }
         player?.pause()
         dismiss()
     }
@@ -1075,6 +1061,14 @@ struct VaultDetailView: View {
         .frame(height: 56)
     }
 
+    private func trash(_ item: VaultItem) {
+        guard item.id == itemID, item.deletedAt == nil else { return }
+        tryAction {
+            try store.moveToTrash(item)
+            dismiss()
+        }
+    }
+
     private func actions(_ item: VaultItem) -> some View {
         HStack(spacing: 6) {
             Button(action: onLock) { Label("锁定退出", systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
@@ -1084,23 +1078,31 @@ struct VaultDetailView: View {
                 player?.pause()
                 confirmExport = true
             } label: {
-                Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                detailIcon("square.and.arrow.up")
             }
             .accessibilityLabel("导出副本")
+            .vaultExportMenu(isPresented: $confirmExport, count: 1, destination: $exportDestination)
             if item.deletedAt == nil {
                 Button { tryAction { try store.toggleFavorite(item) } } label: {
-                    Image(systemName: item.isFavorite ? "heart.fill" : "heart")
+                    detailIcon(item.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(item.isFavorite ? Color.pink : Sky.blue)
-                        .frame(width: 42, height: 44)
                 }.accessibilityLabel(item.isFavorite ? "取消收藏" : "收藏")
-                Button { showEditor = true } label: { Image(systemName: "info.circle").frame(width: 42, height: 44) }
+                Button { showEditor = true } label: { detailIcon("info.circle") }
                     .accessibilityLabel("项目详情")
-                Button { confirmDelete = true } label: { Image(systemName: "trash").frame(width: 42, height: 44) }
+                Button { confirmDelete = true } label: { detailIcon("trash") }
                     .accessibilityLabel("删除")
+                    .vaultTrashMenu(isPresented: $confirmDelete) { trash(item) }
             } else {
                 Button("恢复") { tryAction { try store.restore(item); dismiss() } }
             }
         }.font(.title3).padding(.horizontal, 16).frame(minHeight: 53)
+    }
+
+    private func detailIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 20, weight: .regular))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 
     private func load(_ item: VaultItem) async {
@@ -1121,7 +1123,6 @@ struct VaultDetailView: View {
                 image = decoded
             } else {
                 videoFile = preview
-                muted = true
                 player = VaultPlayback.makePlayer(url: url)
             }
         } catch is CancellationError {} catch {
@@ -1158,7 +1159,7 @@ private struct RecentlyDeletedView: View {
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dismiss) private var dismiss
     @State private var confirmEmpty = false
-    @State private var itemToDeletePermanently: VaultItem?
+    @State private var permanentDeleteID: UUID?
     @State private var errorMessage: String?
     @State private var previewItem: VaultItem?
     let onLock: () -> Void
@@ -1177,6 +1178,7 @@ private struct RecentlyDeletedView: View {
                             Button { previewItem = item } label: {
                                 VaultGridCell(item: item).frame(width: 64, height: 64).clipped()
                             }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("预览 \(item.title)")
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).lineLimit(2)
@@ -1191,12 +1193,21 @@ private struct RecentlyDeletedView: View {
                             Menu {
                                 Button("恢复") { perform { try store.restore(item) } }
                                 Button("永久删除", role: .destructive) {
-                                    itemToDeletePermanently = item
+                                    permanentDeleteID = item.id
                                 }
                             } label: {
                                 Label("更多操作", systemImage: "ellipsis.circle")
                                     .labelStyle(.iconOnly)
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
                             }
+                            .buttonStyle(.borderless)
+                            .confirmationDialog("永久删除此项目？", isPresented: $permanentDeleteID.presents(item.id),
+                                                titleVisibility: .visible) {
+                                Button("永久删除", role: .destructive) {
+                                    perform { try store.deletePermanently(item) }
+                                }
+                                Button("取消", role: .cancel) {}
+                            } message: { Text("此操作无法撤销。") }
                         }
                     }
                 }
@@ -1220,31 +1231,12 @@ private struct RecentlyDeletedView: View {
                             Button("全部恢复") { perform { try store.restoreAllTrash() } }
                             Button("全部删除", role: .destructive) { confirmEmpty = true }
                         }
+                        .confirmationDialog("永久删除全部项目？", isPresented: $confirmEmpty, titleVisibility: .visible) {
+                            Button("永久删除", role: .destructive) { perform { try store.emptyTrash() } }
+                            Button("取消", role: .cancel) {}
+                        } message: { Text("此操作无法撤销。") }
                     }
                 }
-            }
-            .confirmationDialog("永久删除全部项目？", isPresented: $confirmEmpty, titleVisibility: .visible) {
-                Button("永久删除", role: .destructive) { perform { try store.emptyTrash() } }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("此操作无法撤销。")
-            }
-            .confirmationDialog(
-                "永久删除此项目？",
-                isPresented: Binding(
-                    get: { itemToDeletePermanently != nil },
-                    set: { if !$0 { itemToDeletePermanently = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("永久删除", role: .destructive) {
-                    guard let item = itemToDeletePermanently else { return }
-                    itemToDeletePermanently = nil
-                    perform { try store.deletePermanently(item) }
-                }
-                Button("取消", role: .cancel) { itemToDeletePermanently = nil }
-            } message: {
-                Text("此操作无法撤销。")
             }
             .alert("操作失败", isPresented: Binding(
                 get: { errorMessage != nil },

@@ -1,0 +1,56 @@
+name: Check vault menus on one iPhone
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  menus:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare a single simulator
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          bash .github/generate-project.sh
+          mkdir -p build
+          xcrun simctl list devices available -j > build/devices.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          devices = json.load(open('build/devices.json'))['devices']
+          choices = [d for runtime, group in devices.items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
+          models = ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
+          match = next((d for name in models for d in reversed(choices) if d['name'] == name), choices[-1])
+          print('UDID=' + match['udid'])
+          print('MODEL=' + match['name'])
+          PY
+      - name: Check gallery buttons, menu placement and player mute updates
+        run: |
+          set -o pipefail
+          echo "$MODEL" > build/model.txt
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
+            -parallel-testing-enabled NO -resultBundlePath build/Menus.xcresult \
+            -only-testing:FocusVaultTests/VaultUpgradeTests/testVideoMuteFollowsExternalPlayerChanges \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testGalleryMenuPlacement \
+            2>&1 | tee build/menus.log
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p build/screens
+          if test -d build/Menus.xcresult; then
+            xcrun xcresulttool export attachments --path build/Menus.xcresult --output-path build/screens
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Vault-menu-check
+          path: |
+            build/model.txt
+            build/menus.log
+            build/screens/*png
+            build/screens/manifest.json
+          retention-days: 3

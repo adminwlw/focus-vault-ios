@@ -9,7 +9,7 @@ struct VaultOriginalsView: View {
         var id: Self { self }
     }
     @State private var filter: Filter = .all
-    @State private var deletingItem: VaultItem?
+    @State private var deletingID: UUID?
     @State private var checking = false
     @State private var message: String?
 
@@ -51,8 +51,23 @@ struct VaultOriginalsView: View {
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                             if item.sourceIdentifier != nil, item.originalState != .deletionSucceeded {
-                                Button("请求删除系统原件", role: .destructive) { deletingItem = item }
-                                    .font(.caption)
+                                Button(role: .destructive) { deletingID = item.id } label: {
+                                    Text("请求删除系统原件").font(.subheadline)
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.borderless)
+                                .confirmationDialog("请求系统删除原件？", isPresented: $deletingID.presents(item.id),
+                                                    titleVisibility: .visible) {
+                                    Button("请求系统删除", role: .destructive) {
+                                        Task {
+                                            do { try await store.deleteOriginals(for: [item.id]) }
+                                            catch { message = error.localizedDescription }
+                                        }
+                                    }
+                                    Button("取消", role: .cancel) {}
+                                } message: {
+                                    Text("加密副本保留。删除会影响启用 iCloud 照片的其他设备，仍需自行核对系统最近删除。")
+                                }
                             }
                         }
                     }
@@ -66,16 +81,6 @@ struct VaultOriginalsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
-            .confirmationDialog("请求系统删除原件？", isPresented: Binding(get: { deletingItem != nil }, set: { if !$0 { deletingItem = nil } }), titleVisibility: .visible) {
-                Button("请求系统删除", role: .destructive) {
-                    guard let item = deletingItem else { return }
-                    deletingItem = nil
-                    Task {
-                        do { try await store.deleteOriginals(for: [item.id]) }
-                        catch { message = error.localizedDescription }
-                    }
-                }
-            } message: { Text("加密副本保留。删除会影响启用 iCloud 照片的其他设备，仍需自行核对系统最近删除。") }
             .alert("处理结果", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("好", role: .cancel) { message = nil }
             } message: { Text(message ?? "") }
