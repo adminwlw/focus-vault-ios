@@ -81,7 +81,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(duration.isHittable)
         XCTAssertLessThanOrEqual(duration.frame.maxY, start.frame.minY + 1)
         XCTAssertLessThanOrEqual(start.frame.maxY, keyboard.frame.minY + 1)
-        XCTAssertLessThan(done.frame.midX, confirm.frame.midX)
+        XCTAssertLessThan(confirm.frame.midX, done.frame.midX)
         keepScreenshot("timer-keyboard-actions")
         confirm.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))

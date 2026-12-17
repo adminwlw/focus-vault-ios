@@ -86,12 +86,15 @@ struct FocusView: View {
                     }.accessibilityLabel("计时结束提醒")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
-                    Button("完成") { cancelInput() }
-                    Spacer()
                     if focusedField == .duration {
                         Button("确认") { submitInput(start: false) }
                             .fontWeight(.semibold)
                             .accessibilityIdentifier("timer-confirm-input")
+                        Spacer()
+                        Button("完成") { cancelInput() }
+                    } else {
+                        Button("完成") { cancelInput() }
+                        Spacer()
                     }
                 }
             }
