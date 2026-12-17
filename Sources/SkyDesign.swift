@@ -55,9 +55,9 @@ struct SkyDial: View {
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 let radius = min(center.x, center.y)
                 guard radius >= 90 else { return }
-                for n in 0..<120 {
+                for n in 0..<MinuteDial.tickCount {
                     let major = n.isMultiple(of: 10)
-                    let angle = CGFloat(n) * .pi / 60
+                    let angle = CGFloat(n) * 2 * .pi / CGFloat(MinuteDial.tickCount)
                     let length = radius - 25
                     var path = Path()
                     path.move(to: CGPoint(x: center.x + sin(angle) * length, y: center.y - cos(angle) * length))

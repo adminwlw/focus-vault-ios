@@ -5,6 +5,8 @@ struct SettingsView: View {
     @EnvironmentObject private var timerStore: FocusTimerStore
     @Environment(\.openURL) private var openURL
 
+    @AppStorage(TimerHaptics.preferenceKey) private var interactionHaptics = true
+
     private var versionLabel: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
@@ -37,6 +39,12 @@ struct SettingsView: View {
                         Text("版本 \(versionLabel)").font(.subheadline).foregroundStyle(.secondary)
                     }.padding(.vertical, 22).frame(maxWidth: .infinity)
                 }.listRowBackground(Color.clear)
+                Section {
+                    Toggle("操作触感", isOn: $interactionHaptics)
+                        .accessibilityIdentifier("timer-haptics-toggle")
+                } footer: {
+                    Text("用于计时器和秒表的按钮及表盘调节，不影响计时结束提醒。")
+                }
                 Section("提醒") {
                     Toggle("计时结束提醒", isOn: $timerStore.remindersEnabled)
                     if timerStore.remindersEnabled {

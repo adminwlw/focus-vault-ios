@@ -1,6 +1,24 @@
 import SwiftUI
 
 enum MinuteDial {
+    static let tickCount = 120
+
+    struct TickFeedback {
+        private var lastPulse: TimeInterval?
+
+        // Crossing several marks in one frame still produces a single pulse.
+        mutating func consume(from old: Int, to new: Int, at time: TimeInterval) -> Bool {
+            guard old != new else { return false }
+            let stride = FocusTimerState.maximumMinutes / MinuteDial.tickCount
+            let offset = new < old ? 1 : 0
+            let crossed = (old - offset) / stride != (new - offset) / stride
+            guard crossed || new == 1 || new == FocusTimerState.maximumMinutes else { return false }
+            if let lastPulse, time - lastPulse < 0.08 { return false }
+            lastPulse = time
+            return true
+        }
+    }
+
     // One full turn is one day. Keep dragging across twelve o'clock from
     // wrapping a nearly complete day to one minute (or the reverse).
     static func minutes(at point: CGPoint, diameter: CGFloat, previous: Int?) -> Int? {
@@ -35,6 +53,7 @@ struct MinuteDialTrack: View {
                 }
                 .onChanged { drag in
                     if let value = MinuteDial.minutes(at: drag.location, diameter: diameter, previous: previous) {
+                        TimerHaptics.dialMoved(from: minutes, to: value)
                         update(value)
                     }
                 })

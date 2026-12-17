@@ -105,13 +105,25 @@ struct StopwatchView: View {
                 ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
             layout {
                 Button(store.state.startedAt == nil ? "复位" : "计次") {
-                    if store.state.startedAt == nil { store.reset() } else { store.lap() }
+                    if store.state.startedAt == nil {
+                        store.reset()
+                        TimerHaptics.play(.stop)
+                    } else {
+                        store.lap()
+                        TimerHaptics.play(.lap)
+                    }
                 }
                 .buttonStyle(SkyAction(primary: false))
                 .disabled(store.state.startedAt == nil && store.state.accumulated == 0)
                 .accessibilityIdentifier("stopwatch-lap-reset")
                 Button(store.state.startedAt == nil ? "开始" : "暂停") {
-                    if store.state.startedAt == nil { store.start() } else { store.pause() }
+                    if store.state.startedAt == nil {
+                        store.start()
+                        TimerHaptics.play(.start)
+                    } else {
+                        store.pause()
+                        TimerHaptics.play(.pause)
+                    }
                 }
                 .buttonStyle(SkyAction())
                 .accessibilityIdentifier("stopwatch-start-pause")

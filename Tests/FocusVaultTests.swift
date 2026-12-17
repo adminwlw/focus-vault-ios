@@ -89,6 +89,19 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertNil(read(100, 100))
     }
 
+    func testDialFeedbackUsesVisibleTicksAndLimitsFastSwipes() {
+        var ticks = MinuteDial.TickFeedback()
+        XCTAssertFalse(ticks.consume(from: 8, to: 10, at: 0))
+        XCTAssertTrue(ticks.consume(from: 10, to: 12, at: 0.01))
+        XCTAssertFalse(ticks.consume(from: 12, to: 36, at: 0.03))
+        XCTAssertTrue(ticks.consume(from: 36, to: 90, at: 0.10))
+        XCTAssertTrue(ticks.consume(from: 90, to: 84, at: 0.20))
+        XCTAssertFalse(ticks.consume(from: 84, to: 83, at: 0.30))
+        XCTAssertTrue(ticks.consume(from: 2, to: 1, at: 0.40))
+        XCTAssertFalse(ticks.consume(from: 1, to: 1, at: 0.50))
+        XCTAssertTrue(ticks.consume(from: 1439, to: 1440, at: 0.60))
+    }
+
     func testSelectionRangeAndExitAreMutuallyExclusive() {
         let drag = CGSize(width: 140, height: 10)
         XCTAssertTrue(VaultGridSelection.canExit(startX: 16, translation: drag, selecting: false))

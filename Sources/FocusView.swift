@@ -154,7 +154,11 @@ struct FocusView: View {
     }
 
     private func stepButton(_ step: Int) -> some View {
-        Button { chooseOnDial(shownMinutes + step) } label: {
+        Button {
+            let previous = shownMinutes
+            chooseOnDial(previous + step)
+            if shownMinutes != previous { TimerHaptics.play(.select) }
+        } label: {
             Image(systemName: step < 0 ? "minus" : "plus")
                 .font(.headline)
                 .frame(width: 34, height: 34)
@@ -291,13 +295,19 @@ struct FocusView: View {
             .accessibilityIdentifier("timer-start")
         } else {
             adaptiveButtonLayout {
-                Button { store.endEarly() } label: { Label("结束", systemImage: "stop.fill") }
+                Button {
+                    performTimerAction(store.endEarly, feedback: .stop)
+                } label: { Label("结束", systemImage: "stop.fill") }
                     .buttonStyle(SkyAction(primary: false))
                 if store.state.phase == .running {
-                    Button { store.pause() } label: { Label("暂停", systemImage: "pause.fill") }
+                    Button {
+                        performTimerAction(store.pause, feedback: .pause)
+                    } label: { Label("暂停", systemImage: "pause.fill") }
                         .buttonStyle(SkyAction())
                 } else {
-                    Button { store.resume() } label: { Label("继续", systemImage: "play.fill") }
+                    Button {
+                        performTimerAction(store.resume, feedback: .start)
+                    } label: { Label("继续", systemImage: "play.fill") }
                         .buttonStyle(SkyAction())
                 }
             }
@@ -309,6 +319,7 @@ struct FocusView: View {
             ForEach([5, 10, 25, 30], id: \.self) { minutes in
                 let chosen = durationInput == String(minutes)
                 Button {
+                    if !chosen { TimerHaptics.play(.select) }
                     dialDraft = false
                     focusedField = nil
                     confirmedMinutes = minutes
@@ -379,6 +390,12 @@ struct FocusView: View {
         cancelInput()
         guard start else { return }
         store.configure(taskName: taskName, seconds: minutes * 60)
-        store.start()
+        performTimerAction(store.start, feedback: .start)
+    }
+
+    private func performTimerAction(_ action: () -> Void, feedback: TimerHaptics.Action) {
+        let before = store.state.phase
+        action()
+        if store.state.phase != before { TimerHaptics.play(feedback) }
     }
 }
