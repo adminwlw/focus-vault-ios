@@ -287,13 +287,17 @@ struct VaultView: View {
                 vaultContent
                     .contentShape(Rectangle())
                     .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-                        guard path.isEmpty, value.translation.width > 100,
-                              abs(value.translation.height) < value.translation.width / 2 else { return }
+                        guard path.isEmpty, !store.isBusy, !preparingExport,
+                              VaultGridSelection.canExit(startX: value.startLocation.x,
+                                                         translation: value.translation,
+                                                         selecting: isSelecting) else { return }
                         onLock()
                     })
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .accessibilityAction(.escape, onLock)
+            .accessibilityAction(.escape) {
+                if isSelecting { finishSelection() } else { onLock() }
+            }
             .navigationTitle(selectedAlbum ?? "私人空间")
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: VaultItem.self) { item in
@@ -425,15 +429,16 @@ struct VaultView: View {
             Spacer()
             let ids = Set(day.items.map(\.id))
             Button {
-                isSelecting = true
+                guard isSelecting else { beginSelection(); return }
                 if ids.isSubset(of: selectedIDs) { selectedIDs.subtract(ids) }
                 else { selectedIDs.formUnion(ids) }
             } label: {
                 HStack(spacing: 5) {
-                    Text(ids.isSubset(of: selectedIDs) ? "取消当天" : "选择")
+                    Text(isSelecting ? (ids.isSubset(of: selectedIDs) ? "取消当天" : "全选当天") : "选择")
                     Image(systemName: "checkmark.circle")
                 }.font(.subheadline)
             }
+            .accessibilityIdentifier("vault-select-day")
         }.padding(.horizontal, 19).frame(minHeight: 48)
     }
 
@@ -475,7 +480,16 @@ struct VaultView: View {
                             }.padding(.horizontal, 5)
                         }
                     }
-                }.padding(.bottom, 8)
+                }
+                .padding(.bottom, 8)
+                .overlayPreferenceValue(VaultGridFrames.self) { frames in
+                    if isSelecting {
+                        VaultSelectionPan(frames: frames, order: items.map(\.id), selected: $selectedIDs)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .coordinateSpace(name: "vault-selection-grid")
             }
         }.scrollDismissesKeyboard(.interactively)
     }
@@ -508,6 +522,13 @@ struct VaultView: View {
                 VaultGridCell(item: item, isSelected: selectedIDs.contains(item.id), ratio: ratio, selecting: true)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("vault-select-cell")
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(key: VaultGridFrames.self,
+                        value: [item.id: geo.frame(in: .named("vault-selection-grid"))])
+                }
+            }
         } else {
             NavigationLink(value: item) {
                 VaultGridCell(item: item, ratio: ratio)
@@ -590,9 +611,7 @@ struct VaultView: View {
             }
 
             Divider()
-            Button {
-                isSelecting = true
-            } label: {
+            Button(action: beginSelection) {
                 Label("选择项目", systemImage: "checkmark.circle")
             }
             .disabled(visibleItems.isEmpty)
@@ -664,6 +683,7 @@ struct VaultView: View {
     }
 
     private func requestPhotoImport() {
+        pickerItems = []
         showPhotoPicker = true
     }
 
@@ -747,7 +767,7 @@ struct VaultView: View {
                 Label("日期", systemImage: "calendar").labelStyle(.iconOnly)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityIdentifier("vault-calendar")
-            Button("选择") { isSelecting = true }
+            Button("选择", action: beginSelection)
                 .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
         }
         .frame(minHeight: 44)
@@ -767,6 +787,12 @@ struct VaultView: View {
                 finishSelection()
             } catch is CancellationError {} catch { store.errorMessage = error.localizedDescription }
         }
+    }
+
+    private func beginSelection() {
+        searching = false
+        selectedIDs.removeAll()
+        isSelecting = true
     }
 
     private func finishSelection() {
@@ -1548,7 +1574,7 @@ private struct ChangePasscodeView: View {
                     .autocorrectionDisabled()
                 TextField("新提示词（可选）", text: $hint)
                 if !new.isEmpty && !VaultAuthStore.isValidPasscode(new) {
-                    validationLabel("新口令至少需要 6 位数字。")
+                    validationLabel("新口令至少需要 4 位数字。")
                 } else if !confirmation.isEmpty && new != confirmation {
                     validationLabel("两次输入的新口令不一致。")
                 } else if !new.isEmpty

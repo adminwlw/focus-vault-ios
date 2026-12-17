@@ -55,68 +55,89 @@ final class StopwatchStore: ObservableObject {
 
 struct StopwatchView: View {
     @StateObject private var store = StopwatchStore()
+    @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 28) {
-                    TimelineView(.animation(minimumInterval: 0.05, paused: store.state.startedAt == nil)) { context in
-                        let elapsed = store.state.elapsed(at: context.date)
-                        VStack(spacing: 22) {
-                            Text(formatted(elapsed))
-                                .font(.system(size: 74, weight: .thin, design: .rounded))
-                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                                .padding(.top, 40)
-                                .accessibilityIdentifier("stopwatch-time")
-                            Canvas { context, size in
-                                let tick = Int(elapsed.truncatingRemainder(dividingBy: 60))
-                                for n in 0...60 {
-                                    let x = CGFloat(n) * size.width / 60
-                                    var p = Path()
-                                    p.move(to: CGPoint(x: x, y: 40))
-                                    p.addLine(to: CGPoint(x: x, y: n == tick ? 0 : (n % 5 == 0 ? 18 : 29)))
-                                    context.stroke(p, with: .color(n <= tick ? Sky.blue : Color.secondary.opacity(0.4)), lineWidth: n == tick ? 3 : 1.3)
-                                }
-                            }.frame(height: 42).padding(.bottom, 16)
-                        }
-                    }
-                    let layout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-                    layout {
-                        Button(store.state.startedAt == nil ? "复位" : "计次") {
-                            if store.state.startedAt == nil { store.reset() } else { store.lap() }
-                        }
-                        .buttonStyle(SkyAction(primary: false))
-                        .disabled(store.state.startedAt == nil && store.state.accumulated == 0)
-                        .accessibilityIdentifier("stopwatch-lap-reset")
-                        Button(store.state.startedAt == nil ? "开始" : "暂停") {
-                            if store.state.startedAt == nil { store.start() } else { store.pause() }
-                        }
-                        .buttonStyle(SkyAction())
-                        .accessibilityIdentifier("stopwatch-start-pause")
-                    }
-                    .controlSize(.large)
-                    LazyVStack(spacing: 0) {
-                        ForEach(store.state.laps.indices.reversed(), id: \.self) { index in
-                            HStack {
-                                Text("第 \(index + 1) 次")
-                                Spacer()
-                                Text(formatted(store.state.laps[index] - (index > 0 ? store.state.laps[index - 1] : 0)))
-                                    .monospacedDigit()
-                            }
-                            .padding(.vertical, 14)
-                            Divider()
-                        }
-                    }
+            let compact = vertical == .compact
+            let layout = compact ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 22))
+            layout {
+                stopwatchFace(compact: compact)
+                if !store.state.laps.isEmpty {
+                    lapList
+                } else if !compact {
+                    Spacer(minLength: 0)
                 }
-                .padding(24)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, 24).padding(.vertical, compact ? 8 : 18)
+            .frame(maxWidth: compact ? 900 : 560)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Sky.wash.ignoresSafeArea())
             .navigationTitle("秒表")
+            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private func stopwatchFace(compact: Bool) -> some View {
+        VStack(spacing: compact ? 14 : 28) {
+            TimelineView(.animation(minimumInterval: 0.05, paused: store.state.startedAt == nil)) { context in
+                let elapsed = store.state.elapsed(at: context.date)
+                VStack(spacing: compact ? 8 : 22) {
+                    Text(formatted(elapsed))
+                        .font(.system(size: compact ? 50 : 74, weight: .thin, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        .padding(.top, compact ? 0 : 32)
+                        .accessibilityIdentifier("stopwatch-time")
+                    Canvas { context, size in
+                        let tick = Int(elapsed.truncatingRemainder(dividingBy: 60))
+                        for n in 0...60 {
+                            let x = CGFloat(n) * size.width / 60
+                            var p = Path()
+                            p.move(to: CGPoint(x: x, y: 40))
+                            p.addLine(to: CGPoint(x: x, y: n == tick ? 0 : (n % 5 == 0 ? 18 : 29)))
+                            context.stroke(p, with: .color(n <= tick ? Sky.blue : Color.secondary.opacity(0.4)), lineWidth: n == tick ? 3 : 1.3)
+                        }
+                    }.frame(height: 42).padding(.bottom, compact ? 0 : 16)
+                }
+            }
+            let layout = typeSize.isAccessibilitySize && !compact
+                ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+            layout {
+                Button(store.state.startedAt == nil ? "复位" : "计次") {
+                    if store.state.startedAt == nil { store.reset() } else { store.lap() }
+                }
+                .buttonStyle(SkyAction(primary: false))
+                .disabled(store.state.startedAt == nil && store.state.accumulated == 0)
+                .accessibilityIdentifier("stopwatch-lap-reset")
+                Button(store.state.startedAt == nil ? "开始" : "暂停") {
+                    if store.state.startedAt == nil { store.start() } else { store.pause() }
+                }
+                .buttonStyle(SkyAction())
+                .accessibilityIdentifier("stopwatch-start-pause")
+            }
+            .controlSize(.large)
+        }
+        .frame(maxWidth: compact ? 400 : .infinity)
+        .layoutPriority(1)
+    }
+
+    private var lapList: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(store.state.laps.indices.reversed(), id: \.self) { index in
+                    HStack {
+                        Text("第 \(index + 1) 次")
+                        Spacer()
+                        Text(formatted(store.state.laps[index] - (index > 0 ? store.state.laps[index - 1] : 0)))
+                            .monospacedDigit()
+                    }
+                    .padding(.vertical, 14)
+                    Divider()
+                }
+            }
+        }
+        .accessibilityIdentifier("stopwatch-laps")
     }
 
     private func formatted(_ seconds: TimeInterval) -> String {

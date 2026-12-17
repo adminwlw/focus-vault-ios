@@ -12,6 +12,7 @@ struct FocusView: View {
     @State private var confirmedMinutes = FocusTimerState.defaultMinutes
     @AppStorage("vault-entry-practice-needed") private var entryPractice = false
     @State private var practiceError = false
+    @State private var dialDraft = false
     @FocusState private var focusedField: Field?
     @ScaledMetric(relativeTo: .largeTitle) private var timerTextSize: CGFloat = 74
     let onVaultUnlocked: () -> Void
@@ -27,54 +28,22 @@ struct FocusView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: focusedField == .duration ? 14 : 22) {
-                    if entryPractice {
-                        practiceHint
-                    } else if focusedField != .duration {
-                        timerDial
-                    } else if vertical != .compact && !dynamicTypeSize.isAccessibilitySize {
-                        compactDial
-                    }
-                    HStack {
-                        Text("计时时长").font(.headline)
-                        Spacer(minLength: 4)
-                        durationField
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: 44)
-                    if isEditable {
-                        quickDurations
-                    } else {
-                        VStack(spacing: 7) {
-                            ProgressView(value: min(1.0, max(0, store.progress)))
-                            HStack {
-                                Text(phaseLabel)
-                                Spacer()
-                                Text("已用 \(formattedTime(max(0, store.state.plannedSeconds - store.remainingSeconds)))")
-                            }.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
-                    if !isEditable { primaryControls.padding(.top, 8) }
+            VStack(spacing: 0) {
+                GeometryReader { area in
+                    timerContent(area.size)
                 }
-                .frame(maxWidth: 480)
-                .padding(.horizontal, 22).padding(.vertical, 18)
-                .frame(maxWidth: .infinity)
-            }
-            .background(Sky.wash.ignoresSafeArea())
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isEditable {
+                if isEditable || focusedField != .duration {
                     primaryControls
                         .frame(maxWidth: 480)
-                        .padding(.horizontal, 22).padding(.vertical, 10)
+                        .padding(.horizontal, 22).padding(.vertical, vertical == .compact ? 5 : 10)
                         .frame(maxWidth: .infinity)
                         .background(.regularMaterial)
                 }
             }
+            .background(Sky.wash.ignoresSafeArea())
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle("计时器")
-            .navigationBarTitleDisplayMode(entryPractice || focusedField == .duration ? .inline : .automatic)
+            .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("计时结束提醒", isPresented: $showReminders, titleVisibility: .visible) {
                 Button(store.remindersEnabled ? "关闭提醒" : "开启提醒") { store.remindersEnabled.toggle() }
                 Button("取消", role: .cancel) {}
@@ -110,9 +79,90 @@ struct FocusView: View {
                 if phase != .paused { resetDuration() }
             }
             .onChange(of: focusedField) { field in
+                dialDraft = false
                 durationInput = field == .duration ? "" : String(confirmedMinutes)
             }
         }
+    }
+
+    @ViewBuilder
+    private func timerContent(_ size: CGSize) -> some View {
+        let editing = focusedField == .duration
+        let landscape = vertical == .compact && !editing && !entryPractice
+        let showOptions = size.height >= 146 && !entryPractice && focusedField != .taskName
+        let spacing: CGFloat = size.height < 330 ? 10 : 20
+        let reserved: CGFloat = 44 + spacing + (showOptions ? 50 + spacing : 0) + 18
+        let side = min(308, size.width - 44, size.height - reserved)
+        let layout = landscape ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: spacing))
+        layout {
+            if entryPractice {
+                if !editing && focusedField == nil && size.height >= 440 && !dynamicTypeSize.isAccessibilitySize {
+                    timerDial(side: min(248, size.height - 250))
+                }
+                if size.height >= 228 { practiceHint }
+                else if size.height >= 116 {
+                    Button("暂不练习") { entryPractice = false }
+                }
+            } else if landscape {
+                timerDial(side: max(120, min(226, size.height - 16, size.width * 0.36)))
+            } else if focusedField == .taskName || (!editing && side >= 178) {
+                timerDial(side: max(178, side))
+            } else if side >= 100 {
+                compactDial.frame(height: min(124, side))
+            }
+            VStack(spacing: spacing) {
+                HStack(spacing: 6) {
+                    Text("计时时长").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    if isEditable && focusedField == nil { stepButton(-1) }
+                    durationField
+                    if isEditable && focusedField == nil { stepButton(1) }
+                }
+                .frame(minHeight: 44)
+                if showOptions {
+                    if isEditable {
+                        quickDurations
+                    } else {
+                        VStack(spacing: 7) {
+                            ProgressView(value: min(1.0, max(0, store.progress)))
+                            HStack {
+                                Text(phaseLabel)
+                                Spacer()
+                                Text("已用 \(formattedTime(max(0, store.state.plannedSeconds - store.remainingSeconds)))")
+                            }.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 460)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 20)
+        .frame(width: size.width, height: size.height)
+    }
+
+    private var shownMinutes: Int {
+        FocusTimerState.minutes(from: durationInput) ?? confirmedMinutes
+    }
+
+    private func chooseOnDial(_ value: Int) {
+        guard isEditable, focusedField == nil else { return }
+        let minutes = min(FocusTimerState.maximumMinutes, max(1, value))
+        guard !dialDraft || minutes != shownMinutes else { return }
+        dialDraft = true
+        durationInput = String(minutes)
+    }
+
+    private func stepButton(_ step: Int) -> some View {
+        Button { chooseOnDial(shownMinutes + step) } label: {
+            Image(systemName: step < 0 ? "minus" : "plus")
+                .font(.headline)
+                .frame(width: 34, height: 34)
+                .background(Sky.blue.opacity(0.09), in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .disabled(!(1...FocusTimerState.maximumMinutes).contains(shownMinutes + step))
+        .accessibilityLabel(step < 0 ? "减少一分钟" : "增加一分钟")
     }
 
     private var practiceHint: some View {
@@ -134,17 +184,18 @@ struct FocusView: View {
     }
 
     private func cancelInput() {
+        dialDraft = false
         durationInput = String(confirmedMinutes)
         focusedField = nil
     }
 
     private var dialSeconds: Int {
         guard isEditable else { return store.remainingSeconds }
-        return (FocusTimerState.minutes(from: durationInput) ?? confirmedMinutes) * 60
+        return shownMinutes * 60
     }
 
     private var dialFraction: Double {
-        isEditable ? min(1, Double(dialSeconds) / 3600) : max(0, min(1, 1 - store.progress))
+        isEditable ? Double(shownMinutes) / Double(FocusTimerState.maximumMinutes) : max(0, min(1, 1 - store.progress))
     }
 
     private var compactDial: some View {
@@ -158,26 +209,25 @@ struct FocusView: View {
             }
     }
 
-    private var timerDial: some View {
-        let side: CGFloat = vertical == .compact ? 209 : 308
-        return ZStack {
-            SkyDial(fraction: dialFraction)
-            VStack(spacing: 7) {
+    private func timerDial(side: CGFloat) -> some View {
+        ZStack {
+            SkyDial(fraction: dialFraction, tracking: dialDraft)
+            VStack(spacing: side < 240 ? 4 : 7) {
                 HStack(spacing: 4) {
                     TextField("计时", text: $taskName)
                         .multilineTextAlignment(.center)
                         .submitLabel(.done)
                         .focused($focusedField, equals: .taskName)
-                        .frame(width: 94).disabled(!isEditable)
+                        .frame(width: 94).disabled(!isEditable || entryPractice)
                         .accessibilityIdentifier("timer-name")
-                    if isEditable { Image(systemName: "pencil").font(.footnote) }
+                    if isEditable && !entryPractice { Image(systemName: "pencil").font(.footnote) }
                 }
                 .font(.subheadline).foregroundStyle(.secondary)
                 Text(formattedTime(dialSeconds))
-                    .font(.system(size: min(timerTextSize, 76), weight: .thin, design: .rounded))
+                    .font(.system(size: min(timerTextSize, side * 0.245), weight: .thin, design: .rounded))
                     .monospacedDigit().minimumScaleFactor(0.35).lineLimit(1)
                     .accessibilityLabel("剩余时间 \(formattedTime(dialSeconds))")
-                if store.state.phase == .paused || store.state.phase == .finished {
+                if store.state.phase == .paused || (store.state.phase == .finished && !dialDraft) {
                     Text(phaseLabel).font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 4) {
@@ -189,8 +239,11 @@ struct FocusView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .lineLimit(1).minimumScaleFactor(0.65)
             .padding(.horizontal, side < 240 ? 39 : 45)
+            if isEditable && focusedField == nil {
+                MinuteDialTrack(diameter: side, minutes: shownMinutes, update: chooseOnDial)
+            }
         }
-        .frame(maxWidth: side).aspectRatio(1, contentMode: .fit)
+        .frame(width: side, height: side)
         .contentShape(Circle())
         .onLongPressGesture(minimumDuration: 0.8) {
             Task {
@@ -213,20 +266,19 @@ struct FocusView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($focusedField, equals: .duration)
-                .frame(minWidth: 92, maxWidth: 180)
+                .frame(minWidth: 48, maxWidth: focusedField == .duration ? 180 : 72)
                 .onChange(of: durationInput) { newValue in
                     let digits = newValue.filter { $0 >= "0" && $0 <= "9" }
                     if digits != newValue { durationInput = digits }
                 }
                 .onSubmit { submitInput(start: false) }
                 .accessibilityIdentifier("timer-duration")
-            Text("分钟")
-            Image(systemName: "pencil").font(.footnote)
+            Text("分钟").lineLimit(1).minimumScaleFactor(0.7)
         }
         .font(.body.weight(.semibold)).foregroundStyle(Sky.blue)
         .contentShape(Rectangle())
         .onTapGesture { focusedField = .duration }
-        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 220, alignment: .trailing)
+        .frame(maxWidth: focusedField == .duration ? 220 : 116, alignment: .trailing)
     }
 
     @ViewBuilder
@@ -253,10 +305,11 @@ struct FocusView: View {
     }
 
     private var quickDurations: some View {
-        adaptiveButtonLayout {
+        HStack(spacing: 8) {
             ForEach([5, 10, 25, 30], id: \.self) { minutes in
                 let chosen = durationInput == String(minutes)
                 Button {
+                    dialDraft = false
                     focusedField = nil
                     confirmedMinutes = minutes
                     durationInput = String(minutes)
@@ -273,7 +326,7 @@ struct FocusView: View {
     }
 
     private var adaptiveButtonLayout: AnyLayout {
-        if dynamicTypeSize.isAccessibilitySize {
+        if dynamicTypeSize.isAccessibilitySize && vertical != .compact {
             return AnyLayout(VStackLayout(alignment: .center, spacing: 10))
         }
         return AnyLayout(HStackLayout(alignment: .center, spacing: 10))
@@ -298,11 +351,23 @@ struct FocusView: View {
 
     private func submitInput(start: Bool) {
         let input = durationInput
-        if VaultAuthStore.isValidPasscode(input), authStore.verify(input, quietly: true) {
-            entryPractice = false
-            cancelInput()
-            onVaultUnlocked()
-            return
+        // Only check fresh user input. An already confirmed duration isn't another attempt.
+        let fresh = !start || focusedField == .duration || dialDraft || input != String(confirmedMinutes)
+        if fresh && VaultAuthStore.isValidPasscode(input) {
+            switch authStore.checkEntry(input) {
+            case .unlocked:
+                entryPractice = false
+                cancelInput()
+                onVaultUnlocked()
+                return
+            case .unavailable:
+                // Never save a possible four-digit passcode as a timer during a lockout.
+                cancelInput()
+                if entryPractice { practiceError = true }
+                return
+            case .mismatch:
+                break
+            }
         }
         guard !entryPractice, isEditable, let minutes = FocusTimerState.minutes(from: input) else {
             if entryPractice { practiceError = true }

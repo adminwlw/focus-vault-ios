@@ -230,7 +230,7 @@ final class VaultAuthStore: ObservableObject {
     }
 
     static func isValidPasscode(_ value: String) -> Bool {
-        value.count >= 6 && value.utf8.allSatisfy { (48...57).contains($0) }
+        value.utf8.count >= 4 && value.utf8.allSatisfy { (48...57).contains($0) }
     }
 
     func create(passcode: String, confirmation: String, hint: String, mode: VaultLaunchMode = .firstUse) throws {
@@ -239,7 +239,7 @@ final class VaultAuthStore: ObservableObject {
             throw ValidationError("两次输入的口令不一致。")
         }
         guard Self.isValidPasscode(passcode) else {
-            throw ValidationError("口令至少需要 6 位数字。")
+            throw ValidationError("口令至少需要 4 位数字。")
         }
         guard !hint.isEmpty ? !hint.localizedCaseInsensitiveContains(passcode) : true else {
             throw ValidationError("提示词不能包含完整口令。")
@@ -279,13 +279,19 @@ final class VaultAuthStore: ObservableObject {
         failedAttempts = 0
     }
 
+    enum EntryCheck: Equatable { case unlocked, mismatch, unavailable }
+
     func verify(_ passcode: String, quietly: Bool = false) -> Bool {
-        guard Date() >= nextAllowedAttempt else { return false }
+        checkEntry(passcode, quietly: quietly) == .unlocked
+    }
+
+    func checkEntry(_ passcode: String, quietly: Bool = true) -> EntryCheck {
+        guard Date() >= nextAllowedAttempt else { return .unavailable }
         do {
             guard
                 let data = try SecureStore.get(account: authAccount),
                 let record = try? JSONDecoder().decode(AuthRecord.self, from: data)
-            else { return false }
+            else { return .unavailable }
 
             let candidate: Data
             if let iterations = record.iterations {
@@ -300,7 +306,7 @@ final class VaultAuthStore: ObservableObject {
                 failedAttempts = 0
                 nextAllowedAttempt = .distantPast
                 lastError = nil
-                return true
+                return .unlocked
             }
 
             failedAttempts += 1
@@ -309,17 +315,17 @@ final class VaultAuthStore: ObservableObject {
                 nextAllowedAttempt = Date().addingTimeInterval(delay)
             }
             if !quietly { lastError = "口令不正确。" }
-            return false
+            return .mismatch
         } catch {
             if !quietly { lastError = error.localizedDescription }
-            return false
+            return .unavailable
         }
     }
 
     func changePasscode(current: String, new: String, confirmation: String, hint: String) throws {
         guard verify(current) else { throw ValidationError("当前口令不正确。") }
         guard new == confirmation, Self.isValidPasscode(new) else {
-            throw ValidationError("新口令至少需要 6 位数字，并且两次输入必须一致。")
+            throw ValidationError("新口令至少需要 4 位数字，并且两次输入必须一致。")
         }
         guard hint.isEmpty || !hint.localizedCaseInsensitiveContains(new) else {
             throw ValidationError("提示词不能包含完整口令。")

@@ -39,7 +39,7 @@ struct VaultSetupView: View {
                                 .font(.headline).multilineTextAlignment(.center)
                                 .accessibilityIdentifier("reinstall-notice")
                         }
-                        Text("设置至少 6 位数字密码，建议使用 8 位以上。")
+                        Text("设置至少 4 位数字密码，建议使用 8 位以上。")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
                 }.listRowBackground(Color.clear)
@@ -69,7 +69,7 @@ struct VaultSetupView: View {
                         }
 
                     if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
-                        validationLabel("口令至少需要 6 位数字。")
+                        validationLabel("口令至少需要 4 位数字。")
                     } else if !confirmation.isEmpty && confirmation != passcode {
                         validationLabel("两次输入的口令不一致。")
                     } else if !passcode.isEmpty

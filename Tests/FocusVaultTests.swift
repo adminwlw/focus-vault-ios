@@ -49,6 +49,60 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertEqual(store.hint, "新的提示")
     }
 
+    @MainActor
+    func testFourDigitCodesPreserveZerosAndKeepExistingMediaKey() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            try? SecureStore.delete(account: suite + "vault-auth-v1")
+            try? SecureStore.delete(account: suite + "vault-key-v1")
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let auth = VaultAuthStore(vaultURL: directory, defaults: defaults, accountPrefix: suite)
+        XCTAssertFalse(VaultAuthStore.isValidPasscode("123"))
+        XCTAssertFalse(VaultAuthStore.isValidPasscode("1a34"))
+        try auth.create(passcode: "0042", confirmation: "0042", hint: "")
+        let key = try auth.vaultKey()
+        auth.lock()
+        XCTAssertFalse(auth.verify("42", quietly: true))
+        XCTAssertTrue(auth.verify("0042", quietly: true))
+        try auth.changePasscode(current: "0042", new: "1080", confirmation: "1080", hint: "")
+        auth.lock()
+        XCTAssertEqual(auth.checkEntry("1080"), .unlocked)
+        XCTAssertEqual(try auth.vaultKey(), key)
+        auth.lock()
+        for _ in 0..<5 { XCTAssertEqual(auth.checkEntry("9876"), .mismatch) }
+        XCTAssertEqual(auth.checkEntry("1080"), .unavailable)
+    }
+
+    func testDialMapsClockwiseToOneDayWithoutWrapping() {
+        func read(_ x: CGFloat, _ y: CGFloat, _ previous: Int? = nil) -> Int? {
+            MinuteDial.minutes(at: CGPoint(x: x, y: y), diameter: 200, previous: previous)
+        }
+        XCTAssertEqual(read(100, 0), 1)
+        XCTAssertEqual(read(200, 100), 360)
+        XCTAssertEqual(read(100, 200), 720)
+        XCTAssertEqual(read(0, 100), 1080)
+        XCTAssertEqual(read(101, 0, 1439), 1440)
+        XCTAssertEqual(read(99, 0, 2), 1)
+        XCTAssertNil(read(100, 100))
+    }
+
+    func testSelectionRangeAndExitAreMutuallyExclusive() {
+        let drag = CGSize(width: 140, height: 10)
+        XCTAssertTrue(VaultGridSelection.canExit(startX: 16, translation: drag, selecting: false))
+        XCTAssertFalse(VaultGridSelection.canExit(startX: 150, translation: drag, selecting: false))
+        XCTAssertFalse(VaultGridSelection.canExit(startX: 8, translation: drag, selecting: true))
+        XCTAssertFalse(VaultGridSelection.canExit(startX: 8, translation: CGSize(width: 130, height: 120), selecting: false))
+        let order = (0..<5).map { _ in UUID() }
+        let swipe = VaultGridSelection(order: order, original: [order[4]], anchor: 1)
+        XCTAssertEqual(swipe.applying(through: 3), Set(order[1...4]))
+        XCTAssertEqual(swipe.applying(through: 2), [order[1], order[2], order[4]])
+        let undo = VaultGridSelection(order: order, original: Set(order), anchor: 3)
+        XCTAssertEqual(undo.applying(through: 1), [order[0], order[4]])
+    }
+
     func testAESRoundTrip() throws {
         let key = try CryptoBox.randomData(count: 32)
         let original = Data("private photo bytes".utf8)

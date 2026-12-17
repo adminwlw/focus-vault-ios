@@ -40,6 +40,7 @@ struct SkySymbol: View {
 
 struct SkyDial: View {
     var fraction: Double
+    var tracking = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
@@ -72,7 +73,7 @@ struct SkyDial: View {
             }.rotationEffect(.degrees(360 * fraction))
         }
         .aspectRatio(1, contentMode: .fit)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: fraction)
+        .animation(reduceMotion || tracking ? nil : .easeInOut(duration: 0.28), value: fraction)
         .accessibilityHidden(true)
     }
 }
