@@ -46,8 +46,6 @@ struct VaultView: View {
     @State private var showOriginals = false
     @State private var confirmBatchExport = false
     @State private var batchShare: VaultExport?
-    @State private var preparingExport = false
-    @State private var exportTask: Task<Void, Never>?
     let onLock: () -> Void
 
     private var albumItems: [VaultItem] {
@@ -122,10 +120,8 @@ struct VaultView: View {
             } message: {
                 Text("这些项目将在 30 天后自动永久删除。")
             }
-            .confirmationDialog("导出会产生新的可见副本", isPresented: $confirmBatchExport, titleVisibility: .visible) {
-                Button("导出 \(selectedIDs.count) 个项目") { prepareBatchExport() }
-                Button("取消", role: .cancel) {}
-            } message: { Text("文件或其他 App 中会留下副本，请选择可信的保存位置。") }
+            .modifier(VaultSharePresenter(isPresented: $confirmBatchExport, files: $batchShare,
+                                          ids: selectedIDs, onLock: onLock, onPrepared: finishSelection))
     }
 
     private var presentedNavigation: some View {
@@ -167,7 +163,6 @@ struct VaultView: View {
                 } catch { store.errorMessage = error.localizedDescription }
             }
             .sheet(isPresented: $showOriginals) { VaultOriginalsView(onLock: onLock) }
-            .modifier(VaultSharePresenter(files: $batchShare))
             .sheet(isPresented: $showDatePicker) {
                 NavigationStack {
                     ScrollView {
@@ -284,7 +279,7 @@ struct VaultView: View {
                 vaultContent
                     .contentShape(Rectangle())
                     .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-                        guard path.isEmpty, !store.isBusy, !preparingExport,
+                        guard path.isEmpty, !store.isBusy,
                               VaultGridSelection.canExit(startX: value.startLocation.x,
                                                          translation: value.translation,
                                                          selecting: isSelecting) else { return }
@@ -303,17 +298,17 @@ struct VaultView: View {
             .toolbar { vaultToolbar }
 
             .overlay {
-                if store.isBusy || preparingExport {
+                if store.isBusy {
                     ZStack {
                         Color.black.opacity(0.18).ignoresSafeArea()
                         VStack(spacing: 16) {
-                            ProgressView(preparingExport ? "正在准备导出…" : "正在安全导入…")
+                            ProgressView("正在安全导入…")
                             if let progress = store.importProgress {
                                 Text("已处理 \(progress.completed) / \(progress.total) 项").font(.subheadline.monospacedDigit())
                                 Text(progress.currentName).font(.caption).lineLimit(2)
                             }
                             Button(store.importProgress?.cancelling == true ? "正在取消…" : "取消") {
-                                store.cancelImport(); exportTask?.cancel()
+                                store.cancelImport()
                             }
                             .disabled(store.importProgress?.cancelling == true)
                             Button("锁定退出", action: onLock)
@@ -337,7 +332,6 @@ struct VaultView: View {
                 preferredItemEncoding: .current,
                 photoLibrary: .shared()
             )
-            .onDisappear { exportTask?.cancel() }
         }
         .safeAreaInset(edge: .bottom) {
             if path.isEmpty {
@@ -772,23 +766,6 @@ struct VaultView: View {
         .background(.regularMaterial)
     }
 
-    private func prepareBatchExport() {
-        guard !preparingExport, batchShare == nil, !selectedIDs.isEmpty else { return }
-        let ids = selectedIDs
-        preparingExport = true
-        exportTask = Task {
-            defer { preparingExport = false; exportTask = nil }
-            do {
-                let files = try await store.exportFiles(ids)
-                guard !Task.isCancelled, store.isLoaded else { files.cleanup(); return }
-                finishSelection()
-                batchShare = files
-            } catch is CancellationError {} catch {
-                if store.isLoaded, !Task.isCancelled { store.errorMessage = error.localizedDescription }
-            }
-        }
-    }
-
     private func beginSelection() {
         searching = false
         selectedIDs.removeAll()
@@ -1000,7 +977,6 @@ struct VaultDetailView: View {
     @State private var player: AVPlayer?
     @State private var videoFile: VaultExport?
     @State private var shareFiles: VaultExport?
-    @State private var shareTask: Task<Void, Never>?
     @State private var confirmExport = false
     @State private var confirmDelete = false
     @State private var loadError: String?
@@ -1095,16 +1071,8 @@ struct VaultDetailView: View {
         .sheet(isPresented: $showEditor) {
             if let item { VaultMetadataEditor(item: item, onLock: onLock) }
         }
-        .modifier(VaultSharePresenter(files: $shareFiles))
-        .confirmationDialog("导出会产生新的可见副本", isPresented: $confirmExport, titleVisibility: .visible) {
-            Button("继续导出") {
-                guard let item else { return }
-                prepareShare(item)
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("保存到系统“照片”会重新公开显示；通过文件或其他 App 分享也会在目标位置留下副本。")
-        }
+        .modifier(VaultSharePresenter(isPresented: $confirmExport, files: $shareFiles,
+                                      ids: [itemID], onLock: onLock))
         .confirmationDialog("移到最近删除？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("移到最近删除", role: .destructive) {
                 guard let item else { return }
@@ -1127,7 +1095,6 @@ struct VaultDetailView: View {
         }
         .onDisappear {
             player?.pause()
-            cancelSharePreparation()
             if shareFiles == nil && !showEditor { releaseVideo() }
         }
     }
@@ -1206,12 +1173,13 @@ struct VaultDetailView: View {
             Button(action: onLock) { Label("锁定退出", systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
                 .accessibilityIdentifier("detail-lock")
             Spacer(minLength: 2)
-            if shareTask != nil {
-                ProgressView().frame(width: 42, height: 44).accessibilityLabel("正在准备导出")
-            } else {
-                Button { confirmExport = true } label: { Image(systemName: "square.and.arrow.up").frame(width: 42, height: 44) }
-                    .accessibilityLabel("导出副本")
+            Button {
+                player?.pause()
+                confirmExport = true
+            } label: {
+                Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
             }
+            .accessibilityLabel("导出副本")
             if item.deletedAt == nil {
                 Button { tryAction { try store.toggleFavorite(item) } } label: {
                     Image(systemName: item.isFavorite ? "heart.fill" : "heart")
@@ -1261,7 +1229,6 @@ struct VaultDetailView: View {
 
     private func browseTo(_ target: UUID) {
         guard target != itemID else { return }
-        cancelSharePreparation()
         releaseVideo()
         image = nil
         itemID = target
@@ -1272,29 +1239,6 @@ struct VaultDetailView: View {
         player = nil
         videoFile?.cleanup()
         videoFile = nil
-    }
-
-    private func cancelSharePreparation() {
-        shareTask?.cancel()
-        shareTask = nil
-    }
-
-    private func prepareShare(_ item: VaultItem) {
-        guard shareTask == nil, shareFiles == nil else { return }
-        player?.pause()
-        shareTask = Task {
-            defer { if !Task.isCancelled { shareTask = nil } }
-            do {
-                let files = try await store.exportFiles([item.id])
-                guard store.isLoaded, itemID == item.id, !Task.isCancelled else {
-                    files.cleanup()
-                    return
-                }
-                shareFiles = files
-            } catch is CancellationError {} catch {
-                if !Task.isCancelled, store.isLoaded, itemID == item.id { loadError = error.localizedDescription }
-            }
-        }
     }
 
     private func tryAction(_ action: () throws -> Void) {

@@ -10,8 +10,15 @@ import CryptoKit
 
 // Each preview or share owns a separate temporary directory.
 struct VaultExport: Identifiable {
+    struct File: Sendable {
+        let url: URL
+        let kind: VaultMediaKind
+        let capturedAt: Date?
+    }
+
     fileprivate let folder: URL
-    let urls: [URL]
+    let files: [File]
+    var urls: [URL] { files.map(\.url) }
     var id: URL { folder }
 
     func cleanup() {
@@ -464,7 +471,7 @@ final class VaultStore: ObservableObject {
         let folder = exportURL.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true,
                                         attributes: [.protectionKey: FileProtectionType.complete])
-        var urls: [URL] = []
+        var files: [VaultExport.File] = []
         do {
             for item in targets {
                 let source = mediaFileURL(for: item.id)
@@ -480,13 +487,34 @@ final class VaultStore: ObservableObject {
                 guard size > 0, fileManager.isReadableFile(atPath: output.path) else {
                     throw ValidationError("无法读取导出文件，请重试。")
                 }
-                urls.append(output)
+                files.append(.init(url: output, kind: item.mediaKind, capturedAt: item.capturedAt))
             }
-            return VaultExport(folder: folder, urls: urls)
+            return VaultExport(folder: folder, files: files)
         } catch {
             try? fileManager.removeItem(at: folder)
             throw error
         }
+    }
+
+    func saveToPhotos(_ ids: Set<UUID>, using library: VaultPhotoLibrary = .system,
+                      onCommit: () -> Void = {}) async throws {
+        guard isLoaded, !ids.isEmpty else { throw CancellationError() }
+        let session = sessionID
+        try Task.checkCancellation()
+        let authorized = await library.requestAddAccess()
+        try Task.checkCancellation()
+        guard isLoaded, session == sessionID else { throw CancellationError() }
+        guard authorized else { throw VaultPhotoAccessDenied() }
+
+        let export = try await exportFiles(ids)
+        defer { export.cleanup() }
+        try Task.checkCancellation()
+        guard isLoaded, session == sessionID else { throw CancellationError() }
+        // Once submitted, PhotoKit owns the transaction. Keep its source files
+        // available until it returns, and never retry a write automatically.
+        onCommit()
+        try await library.save(export.files)
+        guard isLoaded, session == sessionID else { throw CancellationError() }
     }
 
     func toggleFavorite(_ item: VaultItem) throws {

@@ -51,8 +51,8 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.5"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "16"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.6"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "17"
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
@@ -64,17 +64,17 @@ jobs:
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.5-unsigned.ipa
-          shasum -a 256 build/FocusVault-0.4.5-unsigned.ipa > build/FocusVault-0.4.5-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.6-unsigned.ipa
+          shasum -a 256 build/FocusVault-0.4.6-unsigned.ipa > build/FocusVault-0.4.6-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.4.5-build-16
+          name: FocusVault-iOS-0.4.6-build-17
           path: |
-            build/FocusVault-0.4.5-unsigned.ipa
-            build/FocusVault-0.4.5-unsigned.ipa.sha256
+            build/FocusVault-0.4.6-unsigned.ipa
+            build/FocusVault-0.4.6-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
 

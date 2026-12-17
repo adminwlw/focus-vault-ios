@@ -127,7 +127,8 @@ final class FocusVaultUITests: XCTestCase {
         photo.tap()
         XCTAssertTrue(app.images["preview-photo-content"].waitForExistence(timeout: 10))
         app.buttons["导出副本"].tap()
-        app.buttons["继续导出"].tap()
+        XCTAssertTrue(app.buttons["保存到系统相册"].waitForExistence(timeout: 5))
+        app.buttons["其他分享方式"].tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
         keepScreenshot("first-photo-export")
     }
@@ -446,7 +447,8 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已选 0 项"].waitForExistence(timeout: 5))
         app.buttons["全选"].tap()
         app.buttons["导出"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "导出 ")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["保存到系统相册"].waitForExistence(timeout: 5))
+        app.buttons["其他分享方式"].tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10))
         keepScreenshot("21-batch-export-share")
     }

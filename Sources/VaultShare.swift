@@ -17,11 +17,44 @@ enum VaultShareNotice: Equatable {
 
 struct VaultSharePresenter: ViewModifier {
     @EnvironmentObject private var store: VaultStore
+    @Environment(\.openURL) private var openURL
+    @Binding var isPresented: Bool
     @Binding var files: VaultExport?
+    let ids: Set<UUID>
+    let onLock: () -> Void
+    var onPrepared: () -> Void = {}
     @State private var notice: VaultShareNotice?
+    @State private var failure: Error?
+    @State private var work: Task<Void, Never>?
+    @State private var committing = false
+
+    private enum Destination { case photos, share }
 
     func body(content: Content) -> some View {
         content
+            .disabled(work != nil)
+            .confirmationDialog("导出 \(ids.count) 项", isPresented: $isPresented, titleVisibility: .visible) {
+                Button("保存到系统相册") { start(.photos) }
+                Button("其他分享方式") { start(.share) }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("保存后，副本会在系统「照片」中可见。私人空间内的原件会保留。")
+            }
+            .overlay {
+                if work != nil { progress }
+            }
+            .onDisappear { work?.cancel() }
+            .onChange(of: ids) { _ in work?.cancel() }
+            .alert("无法导出", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } }
+            )) {
+                if failure is VaultPhotoAccessDenied, let url = URL(string: UIApplication.openSettingsURLString) {
+                    Button("前往设置") { openURL(url) }
+                }
+                Button("好", role: .cancel) { failure = nil }
+            } message: {
+                Text(failure?.localizedDescription ?? "请重试。")
+            }
             .sheet(item: $files) { export in
                 VaultShareSheet(export: export) { result in
                     guard store.isLoaded, files == nil || files?.id == export.id else { return }
@@ -53,6 +86,45 @@ struct VaultSharePresenter: ViewModifier {
                     }
                 }
             }
+    }
+
+    private var progress: some View {
+        ZStack {
+            Color.black.opacity(0.18).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ProgressView(committing ? "正在保存到系统相册…" : "正在准备导出…")
+                if !committing {
+                    Button("取消") { work?.cancel() }
+                }
+                Button("锁定退出", action: onLock)
+            }
+            .padding(20)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private func start(_ destination: Destination) {
+        guard work == nil, files == nil, !ids.isEmpty, store.isLoaded else { return }
+        notice = nil
+        failure = nil
+        work = Task { @MainActor in
+            defer { work = nil; committing = false }
+            do {
+                switch destination {
+                case .photos:
+                    try await store.saveToPhotos(ids) { committing = true }
+                    guard store.isLoaded, !Task.isCancelled else { return }
+                    notice = .saved
+                case .share:
+                    let export = try await store.exportFiles(ids)
+                    guard store.isLoaded, !Task.isCancelled else { export.cleanup(); return }
+                    files = export
+                }
+                onPrepared()
+            } catch is CancellationError {} catch {
+                if store.isLoaded, !Task.isCancelled { failure = error }
+            }
+        }
     }
 }
 

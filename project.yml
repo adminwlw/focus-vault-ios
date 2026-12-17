@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.4.5"
-    CURRENT_PROJECT_VERSION: "16"
+    MARKETING_VERSION: "0.4.6"
+    CURRENT_PROJECT_VERSION: "17"
     DEVELOPMENT_TEAM: ""
 targets:
   FocusVault:
@@ -29,8 +29,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "0.4.5"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "0.4.6"
+        CURRENT_PROJECT_VERSION: "17"
     scheme:
       testTargets:
         - FocusVaultTests

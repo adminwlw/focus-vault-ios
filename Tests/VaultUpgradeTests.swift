@@ -57,6 +57,67 @@ final class VaultUpgradeTests: XCTestCase {
         }
     }
 
+    func testDirectSaveSubmitsOneBatchAndRetainsVaultItems() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        try store.unlock(using: CryptoBox.randomData(count: 32))
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let date = Date(timeIntervalSince1970: 1_680_000_000)
+        let first = photo(.purple), second = photo(.yellow)
+        let a = try store.importData(first, kind: .photo, originalName: "a.png", capturedAt: date)
+        let b = try store.importData(second, kind: .photo, originalName: "b.png")
+        let original = store.items
+        var commits = 0
+        var writes = 0
+        var urls: [URL] = []
+        let library = VaultPhotoLibrary(requestAddAccess: { true }, save: { files in
+            writes += 1
+            XCTAssertEqual(commits, 1)
+            urls = files.map(\.url)
+            XCTAssertEqual(files.map(\.kind), [.photo, .photo])
+            XCTAssertEqual(files.first?.capturedAt, date)
+            let bytes = try urls.map { try Data(contentsOf: $0) }
+            XCTAssertEqual(bytes, [first, second])
+        })
+        try await store.saveToPhotos([a, b], using: library) { commits += 1 }
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(store.items, original)
+        XCTAssertTrue(urls.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    func testDirectSaveHonorsDenialAndLockAndCleansUpOnWriteFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        try store.unlock(using: CryptoBox.randomData(count: 32))
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let id = try store.importData(photo(), kind: .photo, originalName: "test.png")
+        let denied = VaultPhotoLibrary(requestAddAccess: { false }, save: { _ in XCTFail("Permission denied") })
+        do {
+            try await store.saveToPhotos([id], using: denied)
+            XCTFail("Must report missing access")
+        } catch is VaultPhotoAccessDenied {}
+
+        var temp: URL?
+        let failing = VaultPhotoLibrary(requestAddAccess: { true }, save: { files in
+            temp = files.first?.url
+            throw ValidationError("Write failed")
+        })
+        do {
+            try await store.saveToPhotos([id], using: failing)
+            XCTFail("Must not report success on a failed write")
+        } catch is ValidationError {}
+        let file = try XCTUnwrap(temp)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(store.activeItems.map(\.id), [id])
+
+        let locked = VaultPhotoLibrary(requestAddAccess: { store.lock(); return true },
+                                       save: { _ in XCTFail("Vault locked") })
+        do {
+            try await store.saveToPhotos([id], using: locked)
+            XCTFail("Must stop after locking")
+        } catch is CancellationError {}
+    }
+
     func testOnlyCompletedPhotoLibrarySaveShowsSuccess() {
         XCTAssertEqual(VaultShareNotice.result(activity: .saveToCameraRoll, completed: true, error: nil), .saved)
         XCTAssertNil(VaultShareNotice.result(activity: .saveToCameraRoll, completed: false, error: nil))
