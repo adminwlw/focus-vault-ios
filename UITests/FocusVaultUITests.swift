@@ -48,9 +48,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(duration.waitForExistence(timeout: 5))
         XCTAssertTrue(duration.isHittable)
         keepScreenshot("reinstall-entry-practice")
-        duration.tap()
-        duration.typeText("00998877")
-        XCTAssertEqual(duration.value as? String, "00998877")
+        replaceText(in: duration, with: "00998877")
         app.buttons["timer-confirm-input"].tap()
         XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 12))
         keepScreenshot("reinstall-unlocked")
@@ -77,8 +75,7 @@ final class FocusVaultUITests: XCTestCase {
         let done = app.toolbars.buttons["完成"]
         let confirm = app.buttons["timer-confirm-input"]
         let keyboard = app.keyboards.firstMatch
-        duration.tap()
-        duration.typeText("1234")
+        replaceText(in: duration, with: "1234")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(start.isHittable)
         XCTAssertTrue(duration.isHittable)
@@ -106,14 +103,12 @@ final class FocusVaultUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(duration.waitForExistence(timeout: 15))
         XCTAssertEqual(duration.value as? String, "25")
-        duration.tap()
-        duration.typeText(passcode)
+        replaceText(in: duration, with: passcode)
         done.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertEqual(duration.value as? String, "25")
         XCTAssertTrue(start.isHittable)
-        duration.tap()
-        duration.typeText(passcode)
+        replaceText(in: duration, with: passcode)
         confirm.tap()
         let photo = app.buttons.matching(identifier: "vault-media-link").firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 12))
@@ -202,15 +197,6 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["第 1 次"].exists)
         app.tabBars.buttons["计时"].tap()
 
-        XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(timerTitle.waitForExistence(timeout: 3))
-        XCTAssertTrue(duration.exists)
-        app.swipeUp()
-        XCTAssertTrue(app.buttons["timer-start"].exists)
-        keepScreenshot("03-manual-timer-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        app.swipeDown()
-
         replaceText(in: duration, with: "000038")
         app.buttons["timer-start"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -275,7 +261,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(pickerPhoto.waitForExistence(timeout: 45))
         keepScreenshot("08-system-photo-picker")
         pickerPhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let addPhoto = app.navigationBars["Photos"].buttons["Done"]
+        let addPhoto = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "完成", "Add", "添加"])).firstMatch
         XCTAssertTrue(addPhoto.waitForExistence(timeout: 5))
         addPhoto.tap()
         let remove = app.switches["delete-originals-toggle"]
@@ -316,6 +302,16 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons["vault-lock"].tap()
         XCTAssertTrue(app.staticTexts["计时中"].waitForExistence(timeout: 3))
         app.buttons["结束"].tap()
+
+        // Finish orientation checks just before the large-text relaunch.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(timerTitle.waitForExistence(timeout: 3))
+        XCTAssertTrue(duration.exists)
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["timer-start"].exists)
+        keepScreenshot("03-manual-timer-landscape")
+        XCUIDevice.shared.orientation = .portrait
+
         app.terminate()
         app.launchArguments.removeAll { $0 == "-ui-reset-state" }
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -433,17 +429,19 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
         if field.identifier == "timer-duration" {
-            field.typeText(value)
-            XCTAssertEqual(field.value as? String, value)
-            return
-        }
-        let rightEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
-        rightEdge.tap()
-        if let previous = field.value as? String, !previous.isEmpty {
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count + 1))
+            let keyboardAction = XCUIApplication().buttons["timer-confirm-input"]
+            XCTAssertTrue(keyboardAction.waitForExistence(timeout: 8))
+        } else {
+            let rightEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            rightEdge.tap()
+            if let previous = field.value as? String, !previous.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count + 1))
+            }
         }
         field.typeText(value)
-        XCTAssertEqual(field.value as? String, value)
+        // The accessibility snapshot can still contain a prefix just after typeText returns.
+        let complete = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [complete], timeout: 8), .completed)
     }
 
     private func assertContained(_ element: XCUIElement, in app: XCUIApplication) {

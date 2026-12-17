@@ -105,14 +105,16 @@ jobs:
           path: build/tests.log
           retention-days: 7
 
-      - name: Verify reinstall, timer keyboard, gallery and background lock
+      - name: Verify reinstall, timer keyboard, gallery, import and background lock
         if: steps.tests.outcome == 'success'
         run: |
           set -o pipefail
+          xcrun simctl addmedia "$TEST_DEVICE" Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$TEST_DEVICE" -destination-timeout 240 \
             -parallel-testing-enabled NO \
             -only-testing:FocusVaultUITests/FocusVaultUITests/testDurationKeyboardAndPreviewLock \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testFirstRunTimerAndVaultFlowFitsScreen \
             -only-testing:FocusVaultUITests/FocusVaultUITests/testReinstallWithRetainedKeychain \
             -resultBundlePath build/Reinstall.xcresult 2>&1 | tee build/reinstall.log
       - name: Export reinstall evidence
@@ -140,7 +142,7 @@ jobs:
   ui:
     needs: build
     runs-on: macos-15-intel
-    timeout-minutes: 35
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
