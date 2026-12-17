@@ -178,6 +178,10 @@ final class FocusTimerStore: ObservableObject {
         defaults.set(try? JSONEncoder().encode(state), forKey: stateKey)
     }
 
+    func deliveryUnavailable() {
+        notificationsDenied = true
+    }
+
     func refreshNotificationStatus() async {
         if #available(iOS 26.0, *), options.useSystemAlarm {
             let status = AlarmManager.shared.authorizationState

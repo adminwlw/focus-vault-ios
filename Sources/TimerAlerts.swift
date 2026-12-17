@@ -112,7 +112,7 @@ final class TimerAlerts {
         let settings = await center.notificationSettings()
         guard id == ticket, !Task.isCancelled else { return }
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            FocusTimerStore.shared.notificationsDenied = true
+            FocusTimerStore.shared.deliveryUnavailable()
             return
         }
         let content = UNMutableNotificationContent()
@@ -124,8 +124,9 @@ final class TimerAlerts {
         do {
             try await center.add(UNNotificationRequest(identifier: ticket.uuidString, content: content, trigger: trigger))
             if id != ticket || Task.isCancelled { remove(ticket) }
+            else { await FocusTimerStore.shared.refreshNotificationStatus() }
         } catch {
-            if id == ticket { FocusTimerStore.shared.notificationsDenied = true }
+            if id == ticket { FocusTimerStore.shared.deliveryUnavailable() }
         }
     }
 
