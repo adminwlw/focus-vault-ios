@@ -29,12 +29,14 @@ enum UITestFixtures {
             let data = UIGraphicsImageRenderer(size: size).pngData { context in
                 (index == 1 ? UIColor.systemTeal : UIColor.systemIndigo).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
-                let label = "UI 测试照片 \(index)" as NSString
+                let label = "IMG_000\(index)" as NSString
                 label.draw(at: CGPoint(x: 130, y: 210), withAttributes: [
                     .font: UIFont.systemFont(ofSize: 40), .foregroundColor: UIColor.white
                 ])
             }
-            try store.importData(data, kind: .photo, originalName: "UI测试照片\(index).png")
+            let name = ProcessInfo.processInfo.arguments.contains("-ui-localization")
+                ? "IMG_000\(index).png" : "UI测试照片\(index).png"
+            try store.importData(data, kind: .photo, originalName: name)
         }
         if ProcessInfo.processInfo.arguments.contains("-ui-seed-video") {
             let video = try makeVideo()

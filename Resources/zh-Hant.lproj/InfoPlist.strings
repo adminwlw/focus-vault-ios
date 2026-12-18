@@ -1,8 +1,8 @@
 /* Localized application name and permission descriptions. */
 "CFBundleDisplayName" = "時光獨享";
 "CFBundleName" = "時光獨享";
-"NSAlarmKitUsageDescription" = "允許計時結束時響鈴，即使手機已鎖屏、靜音或開啟專注模式。";
+"NSAlarmKitUsageDescription" = "允許計時結束時響鈴，即使螢幕已鎖定、靜音或開啟專注模式。";
 "NSCameraUsageDescription" = "用於將新拍攝的照片直接儲存到私人空間。";
-"NSFaceIDUsageDescription" = "僅在你主動使用快捷認證時，驗證身份以進入私人空間。";
+"NSFaceIDUsageDescription" = "僅在你主動使用快速驗證時，驗證身分以進入私人空間。";
 "NSPhotoLibraryUsageDescription" = "用於選擇要匯入的照片和影片，並在你確認後請求刪除系統原件。";
 "NSPhotoLibraryAddUsageDescription" = "僅在你主動匯出並選擇儲存到系統照片時，新增照片或影片副本。";

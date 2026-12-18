@@ -18,6 +18,9 @@ struct SkyAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(primary ? Color.white : Sky.blue)
             .background(primary ? Color(red: 0.06, green: 0.38, blue: 0.92) : Sky.blue.opacity(0.10), in: Capsule())
@@ -82,11 +85,12 @@ struct VaultCounts: View {
     let items: [VaultItem]
     var body: some View {
         let photos = items.lazy.filter { $0.mediaKind == .photo }.count
-        HStack(spacing: 18) {
-            Label(L("%@ 张照片", String(describing: photos)), systemImage: "photo")
-            Label(L("%@ 个视频", String(describing: items.count - photos)), systemImage: "video")
+        let photoLabel = Label(localizedCount(photos, one: "1 张照片", other: "%@ 张照片"), systemImage: "photo")
+        let videoLabel = Label(localizedCount(items.count - photos, one: "1 个视频", other: "%@ 个视频"), systemImage: "video")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { photoLabel; videoLabel }
+            VStack(alignment: .leading, spacing: 4) { photoLabel; videoLabel }
         }
-        .lineLimit(1).minimumScaleFactor(0.7)
         .font(.subheadline.monospacedDigit())
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)

@@ -25,15 +25,15 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSAlarmKitUsageDescription</key>
-    <string>允许计时结束时响铃，即使手机已锁屏、静音或开启专注模式。</string>
+    <string>Allow the timer to ring when it ends, even while your iPhone is locked, silenced or in a Focus.</string>
     <key>NSCameraUsageDescription</key>
-    <string>用于将新拍摄的照片直接保存到私人空间。</string>
+    <string>Take photos directly into your encrypted Private Space.</string>
     <key>NSFaceIDUsageDescription</key>
-    <string>仅在你主动使用快捷认证时，验证身份以进入私人空间。</string>
+    <string>Verify your identity to open Private Space only when you request biometric access.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>用于选择要导入的照片和视频，并在你确认后请求删除系统原件。</string>
+    <string>Choose photos and videos to import and, with your confirmation, request deletion of the originals.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>仅在你主动导出并选择保存到系统照片时，添加照片或视频副本。</string>
+    <string>Save photo or video copies to Photos only when you choose to export them.</string>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <key>UILaunchScreen</key>

@@ -195,7 +195,9 @@ struct VaultImportFlow: View {
 
     private var reviewHeading: some View { Text(L("已选 %@ 项", String(describing: batch.count))).font(.title2.bold()) }
     private var reviewCount: some View {
-        Text(L("%@ 张照片 · %@ 个视频", String(describing: batch.count - batch.videos), String(describing: batch.videos))).font(.subheadline).foregroundStyle(.secondary)
+        let photos = localizedCount(batch.count - batch.videos, one: "1 张照片", other: "%@ 张照片")
+        let videos = localizedCount(batch.videos, one: "1 个视频", other: "%@ 个视频")
+        return Text(verbatim: "\(photos) · \(videos)").font(.subheadline).foregroundStyle(.secondary)
     }
 
     private var progress: some View {
@@ -233,7 +235,7 @@ struct VaultImportFlow: View {
                 ImportFan(items: Array(saved.prefix(3)), success: warning == nil && result.failures.isEmpty)
                 VaultCounts(items: saved)
             }
-            Text(L("%@ 项已存入私人空间", String(describing: saved.count))).font(.title2.bold()).multilineTextAlignment(.center)
+            Text(localizedCount(saved.count, one: "1 项已存入私人空间", other: "%@ 项已存入私人空间")).font(.title2.bold()).multilineTextAlignment(.center)
             if !saved.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
                     Label(L("加密副本已校验"), systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
@@ -252,19 +254,19 @@ struct VaultImportFlow: View {
                 }.padding(19).background(Sky.blue.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
             }
             if deleted > 0 {
-                Label(L("已删除 %@ 项系统原件", String(describing: deleted)), systemImage: "checkmark.circle")
+                Label(localizedCount(deleted, one: "已删除 1 项系统原件", other: "已删除 %@ 项系统原件"), systemImage: "checkmark.circle")
                     .font(.headline).foregroundStyle(Sky.blue)
             }
             if let warning { Text(warning).foregroundStyle(.orange).font(.callout) }
             if result.cancelled { Text(L("导入已取消，未自动删除原件。")) }
             if !result.duplicateIDs.isEmpty {
-                Button(L("已存在 %@ 项，查看原分类", String(describing: result.duplicateIDs.count))) { showDuplicates = true }
+                Button(localizedCount(result.duplicateIDs.count, one: "已存在 1 项，查看原分类", other: "已存在 %@ 项，查看原分类")) { showDuplicates = true }
                 Text(L("重复项目保留原相册和备注，不删除对应的系统原件。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !result.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("%@ 项未存入", String(describing: result.failures.count))).font(.headline)
+                    Text(localizedCount(result.failures.count, one: "1 项未存入", other: "%@ 项未存入")).font(.headline)
                     ForEach(result.failures.indices, id: \.self) { i in Text(result.failures[i]).font(.footnote) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding().background(Sky.soft, in: RoundedRectangle(cornerRadius: 16))
             }
@@ -274,7 +276,7 @@ struct VaultImportFlow: View {
             }
             if batch.fromPhotos && !kept {
                 if !targets.isEmpty {
-                    Button(L("请求删除 %@ 项已存入的原件", String(describing: targets.count))) { working = Task { await requestRemoval() } }
+                    Button(localizedCount(targets.count, one: "请求删除 1 项已存入的原件", other: "请求删除 %@ 项已存入的原件")) { working = Task { await requestRemoval() } }
                         .buttonStyle(SkyAction(primary: false))
                     Button(L("保留剩余原件")) { retain() }
                 }

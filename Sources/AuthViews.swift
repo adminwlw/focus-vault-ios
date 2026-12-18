@@ -89,6 +89,8 @@ struct VaultSetupView: View {
                     Label(L("卸载 App 会删除私人媒体，请先自行导出需要保留的项目"), systemImage: "exclamationmark.triangle")
                     Label(L("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。"), systemImage: "timer")
                 }
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .scrollContentBackground(.hidden)
             .background(Sky.wash.ignoresSafeArea())

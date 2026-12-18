@@ -6,7 +6,7 @@ enum VaultExportDestination: Equatable { case photos, share }
 extension View {
     func vaultExportMenu(isPresented: Binding<Bool>, count: Int,
                          destination: Binding<VaultExportDestination?>) -> some View {
-        confirmationDialog(L("导出 %@ 项", String(describing: count)), isPresented: isPresented, titleVisibility: .visible) {
+        confirmationDialog(localizedCount(count, one: "导出 1 项", other: "导出 %@ 项"), isPresented: isPresented, titleVisibility: .visible) {
             Button(L("保存到系统相册")) { destination.wrappedValue = .photos }
             Button(L("其他分享方式")) { destination.wrappedValue = .share }
             Button(L("取消"), role: .cancel) {}
@@ -18,7 +18,7 @@ extension View {
     func vaultTrashMenu(isPresented: Binding<Bool>, count: Int? = nil,
                         onConfirm: @escaping () -> Void) -> some View {
         confirmationDialog(L("移到最近删除？"), isPresented: isPresented, titleVisibility: .visible) {
-            Button(count.map { L("移动 %@ 个项目", String(describing: $0)) } ?? L("移到最近删除"), role: .destructive, action: onConfirm)
+            Button(count.map { localizedCount($0, one: "移动 1 个项目", other: "移动 %@ 个项目") } ?? L("移到最近删除"), role: .destructive, action: onConfirm)
             Button(L("取消"), role: .cancel) {}
         } message: {
             Text(L("项目将在 30 天后自动永久删除。"))
@@ -41,7 +41,8 @@ struct VaultBottomActionStyle: LabelStyle {
         VStack(spacing: 4) {
             configuration.icon.font(.system(size: 19, weight: .regular))
                 .frame(height: 23)
-            configuration.title.font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+            configuration.title.font(.caption).lineLimit(2).minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 48)
         .contentShape(Rectangle())

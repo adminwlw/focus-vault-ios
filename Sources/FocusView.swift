@@ -68,7 +68,7 @@ struct FocusView: View {
                 }
             }
             .onAppear {
-                taskName = ["专注任务", "计时", "Timer"].contains(store.state.taskName) ? L("计时") : store.state.taskName
+                taskName = ["专注任务", "计时", "計時", "Timer"].contains(store.state.taskName) ? L("计时") : store.state.taskName
                 resetDuration()
             }
             .onChange(of: scenePhase) { phase in
@@ -96,12 +96,19 @@ struct FocusView: View {
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: spacing))
         layout {
             if entryPractice {
-                if !editing && focusedField == nil && size.height >= 440 && !dynamicTypeSize.isAccessibilitySize {
-                    timerDial(side: min(248, size.height - 250))
-                }
-                if size.height >= 228 { practiceHint }
-                else if size.height >= 116 {
-                    Button(L("暂不练习")) { entryPractice = false }
+                if size.height >= 116 {
+                    // Keep the input reachable when the keyboard or a longer translation needs room.
+                    ViewThatFits(in: .vertical) {
+                        if !editing && focusedField == nil && size.height >= 440 && !dynamicTypeSize.isAccessibilitySize {
+                            VStack(spacing: spacing) {
+                                timerDial(side: min(248, size.height - 250))
+                                practiceHint
+                            }.fixedSize(horizontal: false, vertical: true)
+                        }
+                        practiceHint.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { practiceHint }
+                    }
+                    .frame(maxHeight: size.height - spacing - 48)
                 }
             } else if landscape {
                 timerDial(side: max(120, min(226, size.height - 16, size.width * 0.36)))
@@ -112,7 +119,7 @@ struct FocusView: View {
             }
             VStack(spacing: spacing) {
                 HStack(spacing: 6) {
-                    Text(L("计时时长")).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(L("计时时长")).font(.headline).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                     Spacer(minLength: 0)
                     if isEditable && focusedField == nil { stepButton(-1) }
                     durationField
@@ -222,7 +229,7 @@ struct FocusView: View {
                         .multilineTextAlignment(.center)
                         .submitLabel(.done)
                         .focused($focusedField, equals: .taskName)
-                        .frame(width: 94).disabled(!isEditable || entryPractice)
+                        .frame(width: min(140, max(66, side - 110))).disabled(!isEditable || entryPractice)
                         .accessibilityIdentifier("timer-name")
                     if isEditable && !entryPractice { Image(systemName: "pencil").font(.footnote) }
                 }
@@ -235,8 +242,13 @@ struct FocusView: View {
                     Text(phaseLabel).font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 4) {
+                        let end = (store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds)))
+                            .formatted(date: .omitted, time: .shortened)
                         Image(systemName: store.remindersEnabled ? "bell" : "clock")
-                        Text(L("结束时间 %@", (store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds))).formatted(date: .omitted, time: .shortened)))
+                        ViewThatFits(in: .horizontal) {
+                            Text(L("结束时间 %@", end))
+                            Text(end).accessibilityLabel(L("结束时间 %@", end))
+                        }
                     }.font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -277,7 +289,7 @@ struct FocusView: View {
                 }
                 .onSubmit { submitInput(start: false) }
                 .accessibilityIdentifier("timer-duration")
-            Text(L("分钟")).lineLimit(1).minimumScaleFactor(0.7)
+            Text(L("分钟")).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
         }
         .font(.body.weight(.semibold)).foregroundStyle(Sky.blue)
         .contentShape(Rectangle())

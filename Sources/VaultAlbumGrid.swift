@@ -61,14 +61,14 @@ struct VaultAlbumGrid: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(album)
-            .accessibilityValue(L("%@ 项", String(describing: media.count)))
+            .accessibilityValue(localizedCount(media.count, one: "1 项", other: "%@ 项"))
             .accessibilityIdentifier("album-\(album)")
             .contextMenu { if editable { actions(album) } }
             HStack(spacing: 4) {
                 Button { choose(album) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(album).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(L("%@ 项", String(describing: media.count))).font(.caption).foregroundStyle(.secondary)
+                        Text(localizedCount(media.count, one: "1 项", other: "%@ 项")).font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())

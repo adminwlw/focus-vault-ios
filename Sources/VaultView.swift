@@ -131,7 +131,7 @@ struct VaultView: View {
                 VaultImportFlow(batch: selection, album: $selectedAlbum, onLock: onLock)
             }
             .sheet(isPresented: $showSource, onDismiss: presentSource) {
-                sourceSheet.presentationDetents([.medium, .large])
+                sourceSheet.presentationDetents([.large])
             }
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { selection in
                 guard store.isLoaded else { return }
@@ -182,8 +182,8 @@ struct VaultView: View {
                 Image(systemName: icon).font(.title2).foregroundStyle(Sky.blue)
                     .frame(width: 47, height: 47).background(Sky.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.secondary).font(.caption)
@@ -533,7 +533,7 @@ struct VaultView: View {
         Button {
             tryAction { try store.toggleFavorite(item) }
         } label: {
-            Label(item.isFavorite ? L("取消收藏") : L("收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
+            Label(item.isFavorite ? L("取消收藏") : L("标为收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
         }
         if item.albumName != nil {
             Button { tryAction { try store.setCover(item) } } label: { Label(L("设为相册封面"), systemImage: "photo") }
@@ -676,7 +676,7 @@ struct VaultView: View {
                     try store.setFavorite(selectedIDs, value: true)
                     finishSelection()
                 }
-            } label: { Label(L("收藏"), systemImage: "heart") }
+            } label: { Label(L("标为收藏"), systemImage: "heart") }
             Button { movingIDs = selectedIDs } label: {
                 Label(L("移动"), systemImage: "folder")
             }
@@ -831,8 +831,8 @@ struct VaultGridCell: View {
                 image = nil
                 if let data = try? store.thumbnailData(for: item) { image = UIImage(data: data) }
             }
-            .accessibilityLabel("\(item.mediaKind == .photo ? L("照片") : L("视频"))，\(item.title)")
-            .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: "，"))
+            .accessibilityLabel("\(item.mediaKind == .photo ? L("单张照片") : L("单个视频"))\(L("朗读分隔符"))\(item.title)")
+            .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: L("朗读分隔符")))
     }
 }
 
@@ -930,7 +930,7 @@ struct VaultDetailView: View {
                                 Button {
                                     tryAction { try store.toggleFavorite(item) }
                                 } label: {
-                                    Label(item.isFavorite ? L("取消收藏") : L("收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
+                                    Label(item.isFavorite ? L("取消收藏") : L("标为收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
                                 }
                                 Button(role: .destructive) {
                                     confirmMoreDelete = true
@@ -1058,8 +1058,12 @@ struct VaultDetailView: View {
 
     private func actions(_ item: VaultItem) -> some View {
         HStack(spacing: 6) {
-            Button(action: onLock) { Label(L("锁定退出"), systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
-                .accessibilityIdentifier("detail-lock")
+            Button(action: onLock) {
+                Label(L("锁定退出"), systemImage: "lock")
+                    .font(.subheadline.bold()).lineLimit(2).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("detail-lock")
             Spacer(minLength: 2)
             Button {
                 player?.pause()
@@ -1073,7 +1077,7 @@ struct VaultDetailView: View {
                 Button { tryAction { try store.toggleFavorite(item) } } label: {
                     detailIcon(item.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(item.isFavorite ? Color.pink : Sky.blue)
-                }.accessibilityLabel(item.isFavorite ? L("取消收藏") : L("收藏"))
+                }.accessibilityLabel(item.isFavorite ? L("取消收藏") : L("标为收藏"))
                 Button { showEditor = true } label: { detailIcon("info.circle") }
                     .accessibilityLabel(L("项目详情"))
                 Button { confirmDelete = true } label: { detailIcon("trash") }
@@ -1169,7 +1173,7 @@ private struct RecentlyDeletedView: View {
                             .accessibilityLabel(L("预览 %@", String(describing: item.title)))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).lineLimit(2)
-                                Text(L("剩余 %@ 天", String(describing: item.remainingTrashDays))).font(.caption).foregroundStyle(item.remainingTrashDays <= 3 ? Color.red : Color.secondary)
+                                Text(localizedCount(item.remainingTrashDays, one: "剩余 1 天", other: "剩余 %@ 天")).font(.caption).foregroundStyle(item.remainingTrashDays <= 3 ? Color.red : Color.secondary)
                                 if let deletedAt = item.deletedAt {
                                     Text(L("删除于 %@", String(describing: deletedAt.formatted(date: .abbreviated, time: .shortened))))
                                         .font(.caption)
@@ -1214,9 +1218,11 @@ private struct RecentlyDeletedView: View {
                 }
                 if !store.deletedItems.isEmpty {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Menu(L("批量操作")) {
+                        Menu {
                             Button(L("全部恢复")) { perform { try store.restoreAllTrash() } }
                             Button(L("全部删除"), role: .destructive) { confirmEmpty = true }
+                        } label: {
+                            Label(L("批量操作"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                         }
                         .confirmationDialog(L("永久删除全部项目？"), isPresented: $confirmEmpty, titleVisibility: .visible) {
                             Button(L("永久删除"), role: .destructive) { perform { try store.emptyTrash() } }
@@ -1269,7 +1275,7 @@ private struct VaultManagementView: View {
                 }
                 Section(L("管理")) {
                     Button { originals = true } label: { Label(L("系统原件"), systemImage: "photo") }
-                    Button { trash = true } label: { Label(L("最近删除（%@ 项）", String(describing: store.deletedItems.count)), systemImage: "trash") }
+                    Button { trash = true } label: { Label(localizedCount(store.deletedItems.count, one: "最近删除（1 项）", other: "最近删除（%@ 项）"), systemImage: "trash") }
                     NavigationLink(L("使用说明")) { VaultUsageHelp() }
                 }
             }

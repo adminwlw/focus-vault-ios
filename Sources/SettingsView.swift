@@ -47,6 +47,7 @@ struct SettingsView: View {
                 }
                 Section(L("提醒")) {
                     Toggle(L("计时结束提醒"), isOn: $timerStore.remindersEnabled)
+                        .accessibilityIdentifier("timer-alert-toggle")
                     if timerStore.remindersEnabled {
                         Toggle(L("响铃"), isOn: $timerStore.options.sound)
                         Toggle(L("App 内振动"), isOn: $timerStore.options.vibration)

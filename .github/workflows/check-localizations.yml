@@ -8,7 +8,7 @@ permissions:
 jobs:
   localization:
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Prepare current simulator
@@ -20,7 +20,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json
           choices = [d for runtime, group in json.load(open('build/devices.json'))['devices'].items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
-          models = ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
+          models = ['iPhone SE (3rd generation)', 'iPhone 16e', 'iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
           device = next((d for name in models for d in reversed(choices) if d['name'] == name), choices[-1])
           print('UDID=' + device['udid'])
           print('MODEL=' + device['name'])
@@ -29,7 +29,9 @@ jobs:
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl bootstatus "$UDID" -b
+          echo "$MODEL" > build/model.txt
       - name: Build simulator and test bundles
+        id: build
         timeout-minutes: 25
         run: |
           set -o pipefail
@@ -37,34 +39,67 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
             -derivedDataPath build/LocalizationDerivedData \
             2>&1 | tee build/localization-build.log
-      - name: Test three languages and data compatibility
-        timeout-minutes: 12
+
+      - name: Check zh-Hant screens
+        if: always() && steps.build.outcome == 'success' && !cancelled()
+        timeout-minutes: 22
+        run: bash .github/check-language.sh zh-Hant testTraditionalChinese
+      - name: Upload zh-Hant screenshots and results
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-language-zh-Hant
+          path: |
+            build/model.txt
+            build/zh-Hant.log
+            build/zh-Hant-screens
+          retention-days: 7
+
+      - name: Check en screens
+        if: always() && steps.build.outcome == 'success' && !cancelled()
+        timeout-minutes: 22
+        run: bash .github/check-language.sh en testEnglish
+      - name: Upload en screenshots and results
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-language-en
+          path: |
+            build/model.txt
+            build/en.log
+            build/en-screens
+          retention-days: 7
+
+      - name: Check zh-Hans screens
+        if: always() && steps.build.outcome == 'success' && !cancelled()
+        timeout-minutes: 22
+        run: bash .github/check-language.sh zh-Hans testSimplifiedChinese
+      - name: Upload zh-Hans screenshots and results
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-language-zh-Hans
+          path: |
+            build/model.txt
+            build/zh-Hans.log
+            build/zh-Hans-screens
+          retention-days: 7
+
+      - name: Run unit tests independently
+        if: always() && steps.build.outcome == 'success' && !cancelled()
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild test-without-building -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
             -derivedDataPath build/LocalizationDerivedData -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -maximum-test-execution-time-allowance 240 -retry-tests-on-failure -test-iterations 2 \
-            -only-testing:FocusVaultTests \
-            -only-testing:FocusVaultUITests/LocalizationUITests \
-            -resultBundlePath build/Localization.xcresult \
-            2>&1 | tee build/localization.log
-      - name: Export language screenshots
-        if: always()
-        run: |
-          mkdir -p build/screens
-          echo "$MODEL" > build/model.txt
-          if test -d build/Localization.xcresult; then
-            xcrun xcresulttool export attachments --path build/Localization.xcresult --output-path build/screens
-          fi
+            -only-testing:FocusVaultTests 2>&1 | tee build/unit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: TimeDen-language-check
+          name: TimeDen-test-logs
           path: |
             build/model.txt
             build/localization-build.log
-            build/localization.log
-            build/screens
+            build/unit.log
           retention-days: 7
