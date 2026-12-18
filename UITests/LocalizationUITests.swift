@@ -127,6 +127,8 @@ final class LocalizationUITests: XCTestCase {
         show(app.buttons[manage], "15-more")
         tap(app.buttons["vault-originals"])
         show(app.navigationBars[title("Originals in Photos", "系统原件", "系統原件")], "16-originals")
+        app.swipeUp()
+        capture(app, "\(language)-16b-originals-end")
         tap(app.navigationBars.buttons[done])
         openMore()
         tap(app.buttons[title("Recently Deleted", "最近删除", "最近刪除")])

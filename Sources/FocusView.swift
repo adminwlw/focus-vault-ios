@@ -113,6 +113,18 @@ struct FocusView: View {
                             }.fixedSize(horizontal: false, vertical: true)
                         }
                         practiceHint.fixedSize(horizontal: false, vertical: true)
+                        if editing {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(L("请在时长框输入刚设置的完整口令，再点键盘“确认”。"))
+                                Button(L("暂不练习")) { entryPractice = false }
+                            }
+                            .font(.footnote)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("entry-practice-hint")
+                        }
                         ScrollView { practiceHint }
                     }
                     .frame(maxHeight: size.height - spacing - 48)
