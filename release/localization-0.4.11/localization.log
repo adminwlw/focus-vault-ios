@@ -1,0 +1,363 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project FocusVault.xcodeproj -scheme FocusVault -destination "platform=iOS Simulator,id=84580152-07FE-46A4-9F6A-F9B165C1FE69" -destination-timeout 180 -derivedDataPath build/LocalizationDerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 -retry-tests-on-failure -test-iterations 2 "-only-testing:FocusVaultTests" "-only-testing:FocusVaultUITests/LocalizationUITests" -resultBundlePath build/Localization.xcresult
+
+Retrying tests on failure. Running tests repeatedly up to 2 times.
+
+Writing result bundle at path:
+	/Users/runner/work/focus-vault-ios/focus-vault-ios/build/Localization.xcresult
+
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+2026-12-18 02:35:07.575360+0000 FocusVault[21026:63202] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-18 02:35:07.575821+0000 FocusVault[21026:63202] Errors found! Invalidating cache...
+2026-12-18 02:35:08.280781+0000 FocusVault[21026:63202] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-18 02:35:08.281206+0000 FocusVault[21026:63202] Errors found! Invalidating cache...
+2026-12-18 02:35:08.322219+0000 FocusVault[21026:63202] [error] building pipeline primitive_color-fia6ca8feba4 took 0.747614 seconds
+Test Suite 'All tests' started at 2026-12-18 02:35:17.301.
+Test Suite 'FocusVaultTests.xctest' started at 2026-12-18 02:35:17.304.
+Test Suite 'FocusVaultTests' started at 2026-12-18 02:35:17.305.
+Test Case '-[FocusVaultTests.FocusVaultTests testAESRejectsWrongKey]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testAESRejectsWrongKey]' passed (0.050 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testAESRoundTrip]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testAESRoundTrip]' passed (0.020 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testDialFeedbackUsesVisibleTicksAndLimitsFastSwipes]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testDialFeedbackUsesVisibleTicksAndLimitsFastSwipes]' passed (0.018 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testDialMapsClockwiseToOneDayWithoutWrapping]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testDialMapsClockwiseToOneDayWithoutWrapping]' passed (0.009 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testDurationAcceptsOnlyOneToFourDigitsWithinOneDay]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testDurationAcceptsOnlyOneToFourDigitsWithinOneDay]' passed (0.004 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testFourDigitCodesPreserveZerosAndKeepExistingMediaKey]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testFourDigitCodesPreserveZerosAndKeepExistingMediaKey]' passed (3.932 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testFullScreenPhotoCoversViewportAndClampsEdgeTaps]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testFullScreenPhotoCoversViewportAndClampsEdgeTaps]' passed (0.013 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testPasscodeKeyDerivationIsDeterministic]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testPasscodeKeyDerivationIsDeterministic]' passed (0.011 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testPreviewDismissNeedsADeliberateDownwardSwipe]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testPreviewDismissNeedsADeliberateDownwardSwipe]' passed (0.004 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testRestoredDurationOnlyBelongsToAnActiveTimer]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testRestoredDurationOnlyBelongsToAnActiveTimer]' passed (0.073 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testSelectionRangeAndExitAreMutuallyExclusive]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testSelectionRangeAndExitAreMutuallyExclusive]' passed (0.014 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerConfiguredDurationAndPauseResumeUseFreshClock]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerConfiguredDurationAndPauseResumeUseFreshClock]' passed (0.022 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerSnoozeReplacesFinishedSessionAndStopClearsIt]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerSnoozeReplacesFinishedSessionAndStopClearsIt]' passed (0.019 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerStateRoundTrip]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testTimerStateRoundTrip]' passed (0.010 seconds).
+Test Case '-[FocusVaultTests.FocusVaultTests testVaultAuthCreateLockAndVerify]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.FocusVaultTests testVaultAuthCreateLockAndVerify]' passed (3.597 seconds).
+Test Suite 'FocusVaultTests' passed at 2026-12-18 02:35:25.251.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 7.797 (7.946) seconds
+Test Suite 'VaultInstallationTests' started at 2026-12-18 02:35:25.252.
+Test Case '-[FocusVaultTests.VaultInstallationTests testAmbiguousLayoutAndEmptyIndexDoNotAllowSetup]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testAmbiguousLayoutAndEmptyIndexDoNotAllowSetup]' passed (0.028 seconds).
+Test Case '-[FocusVaultTests.VaultInstallationTests testEncryptedIndexProtectsMediaEvenWhenPreferencesAreGone]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testEncryptedIndexProtectsMediaEvenWhenPreferencesAreGone]' passed (2.140 seconds).
+Test Case '-[FocusVaultTests.VaultInstallationTests testLegacyUpgradeWithoutAnyImportsKeepsOriginalPasscode]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testLegacyUpgradeWithoutAnyImportsKeepsOriginalPasscode]' passed (0.996 seconds).
+Test Case '-[FocusVaultTests.VaultInstallationTests testMissingIndexWithMediaNeverResetsOrCleansOrphans]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testMissingIndexWithMediaNeverResetsOrCleansOrphans]' passed (0.799 seconds).
+Test Case '-[FocusVaultTests.VaultInstallationTests testProtectedDataAndPartialKeychainFailClosed]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testProtectedDataAndPartialKeychainFailClosed]' passed (1.049 seconds).
+Test Case '-[FocusVaultTests.VaultInstallationTests testReinstallWithOnlyKeychainLeftPromptsAndRotatesOnlyOnConfirmation]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultInstallationTests testReinstallWithOnlyKeychainLeftPromptsAndRotatesOnlyOnConfirmation]' passed (1.238 seconds).
+Test Suite 'VaultInstallationTests' passed at 2026-12-18 02:35:31.516.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 6.250 (6.264) seconds
+Test Suite 'VaultUpgradeTests' started at 2026-12-18 02:35:31.519.
+Test Case '-[FocusVaultTests.VaultUpgradeTests testCancelledFileOperationDoesNotPublishOutput]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testCancelledFileOperationDoesNotPublishOutput]' passed (0.864 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testChunkedFilesRejectTamperingTruncationAndWrongKey]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testChunkedFilesRejectTamperingTruncationAndWrongKey]' passed (0.357 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDamagedStoredFileCannotRequestOriginalDeletion]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDamagedStoredFileCannotRequestOriginalDeletion]' passed (0.051 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDirectSaveHonorsDenialAndLockAndCleansUpOnWriteFailure]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDirectSaveHonorsDenialAndLockAndCleansUpOnWriteFailure]' passed (0.088 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDirectSaveSubmitsOneBatchAndRetainsVaultItems]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testDirectSaveSubmitsOneBatchAndRetainsVaultItems]' passed (0.077 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testFailedFileCommitRemovesStagedMedia]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testFailedFileCommitRemovesStagedMedia]' passed (0.039 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testFileImportDeduplicatesPersistsMetadataAndRestoresTrash]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testFileImportDeduplicatesPersistsMetadataAndRestoresTrash]' passed (0.089 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testLegacyFingerprintIsComparedBeforeAddingDuplicate]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testLegacyFingerprintIsComparedBeforeAddingDuplicate]' passed (0.057 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testLocalFileIsNotAnOriginalDeletionTarget]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testLocalFileIsNotAnOriginalDeletionTarget]' passed (0.040 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOneGiBFileRoundTripWithoutWholeFileBuffers]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOneGiBFileRoundTripWithoutWholeFileBuffers]' passed (202.781 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOnlyCompletedPhotoLibrarySaveShowsSuccess]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOnlyCompletedPhotoLibrarySaveShowsSuccess]' passed (0.013 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOnlyCurrentVerifiedNewMediaCanRequestDeletion]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOnlyCurrentVerifiedNewMediaCanRequestDeletion]' passed (0.082 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testRetainChoiceAndCoverSurviveDuplicateAndReload]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testRetainChoiceAndCoverSurviveDuplicateAndReload]' passed (15.333 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testSearchDatesNotesAndMetadataValidation]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testSearchDatesNotesAndMetadataValidation]' passed (0.034 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoMuteFollowsExternalPlayerChanges]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testOneGiBFileRoundTripWithoutWholeFileBuffers]' exceeded execution time allowance of 3 minutes. The test may have hung; check Xcode's test report for additional diagnostics. If the test requires additional time, use -[XCTestCase executionTimeAllowance] or one of xcodebuild's command-line overrides.
+2026-12-18 02:39:16.811698+0000 FocusVault[21026:78270] [] <<<< FigFile >>>> signalled err=-17913 at <>:2026-12-18 02:39:18.932649+0000 FocusVault[21026:63202] [plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x60000068c340> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+745
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoMuteFollowsExternalPlayerChanges]' passed (10.887 seconds).
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoStartsPausedAndMuted]' started (Iteration 1 of 2).
+2026-12-18 02:39:22.377032+0000 FocusVault[21026:78270] [] <<<< FigFile >>>> signalled err=-17913 at <>:745
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoStartsPausedAndMuted]' passed (0.016 seconds).
+Test Suite 'VaultUpgradeTests' passed at 2026-12-18 02:39:22.384.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 230.808 (230.865) seconds
+Test Suite 'VaultWorkflowTests' started at 2026-12-18 02:39:22.386.
+Test Case '-[FocusVaultTests.VaultWorkflowTests testAlbumRenameDeleteRetainsPhotoAndTrashRestore]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testAlbumRenameDeleteRetainsPhotoAndTrashRestore]' passed (0.133 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testEmptyAlbumPersistsAndNamesAreValidated]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testEmptyAlbumPersistsAndNamesAreValidated]' passed (0.016 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testFailedIndexWriteDoesNotPublishOrLeaveImportedMedia]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testFailedIndexWriteDoesNotPublishOrLeaveImportedMedia]' passed (0.024 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testLegacyIndexMigratesWithoutLosingMedia]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testLegacyIndexMigratesWithoutLosingMedia]' passed (0.035 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testStopwatchPauseResumeLapsAndRelaunch]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testStopwatchPauseResumeLapsAndRelaunch]' passed (0.038 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testWrongKeyClearsLoadedContent]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testWrongKeyClearsLoadedContent]' passed (0.020 seconds).
+Test Suite 'VaultWorkflowTests' passed at 2026-12-18 02:39:24.496.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.265 (2.111) seconds
+Test Suite 'FocusVaultTests.xctest' passed at 2026-12-18 02:39:24.497.
+	 Executed 43 tests, with 0 failures (0 unexpected) in 245.121 (247.193) seconds
+Test Suite 'All tests' passed at 2026-12-18 02:39:24.498.
+	 Executed 43 tests, with 0 failures (0 unexpected) in 245.121 (247.197) seconds
+2026-12-18 02:39:26.287805+0000 FocusVault[21026:78653] [] (Fig) signalled err=-12785 at <>:1469
+
+
+*** If you believe this error represents a bug, please attach the result bundle at /Users/runner/work/focus-vault-ios/focus-vault-ios/build/Localization.xcresult
+
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+2026-12-18 02:42:35.394706+0000 FocusVault[34469:95458] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+
+Test Suite 'Selected tests' started at 2026-12-18 02:42:42.353.
+Test Suite 'FocusVaultTests.xctest' started at 2026-12-18 02:42:42.368.
+Test Suite 'VaultUpgradeTests' started at 2026-12-18 02:42:42.373.
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoStartsPausedAndMuted]' started (Iteration 1 of 2).
+2026-12-18 02:42:42.445866+0000 FocusVault[34469:96425] [] <<<< FigFile >>>> signalled err=-17913 at <>:745
+Test Case '-[FocusVaultTests.VaultUpgradeTests testVideoStartsPausedAndMuted]' passed (0.047 seconds).
+Test Suite 'VaultUpgradeTests' passed at 2026-12-18 02:42:42.450.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.047 (0.077) seconds
+Test Suite 'VaultWorkflowTests' started at 2026-12-18 02:42:42.451.
+Test Case '-[FocusVaultTests.VaultWorkflowTests testAlbumRenameDeleteRetainsPhotoAndTrashRestore]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testAlbumRenameDeleteRetainsPhotoAndTrashRestore]' passed (0.227 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testEmptyAlbumPersistsAndNamesAreValidated]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testEmptyAlbumPersistsAndNamesAreValidated]' passed (0.022 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testFailedIndexWriteDoesNotPublishOrLeaveImportedMedia]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testFailedIndexWriteDoesNotPublishOrLeaveImportedMedia]' passed (0.016 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testLegacyIndexMigratesWithoutLosingMedia]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testLegacyIndexMigratesWithoutLosingMedia]' passed (0.035 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testStopwatchPauseResumeLapsAndRelaunch]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testStopwatchPauseResumeLapsAndRelaunch]' passed (0.034 seconds).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testWrongKeyClearsLoadedContent]' started (Iteration 1 of 2).
+Test Case '-[FocusVaultTests.VaultWorkflowTests testWrongKeyClearsLoadedContent]' passed (0.263 seconds).
+Test Suite 'VaultWorkflowTests' passed at 2026-12-18 02:42:43.061.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.598 (0.610) seconds
+Test Suite 'FocusVaultTests.xctest' passed at 2026-12-18 02:42:43.062.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.645 (0.695) seconds
+Test Suite 'Selected tests' passed at 2026-12-18 02:42:43.063.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.645 (0.711) seconds
+2026-12-18 02:42:53.564566+0000 FocusVaultUITests-Runner[35182:96951] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-18 02:43:22.070.
+Test Suite 'FocusVaultUITests.xctest' started at 2026-12-18 02:43:22.072.
+Test Suite 'LocalizationUITests' started at 2026-12-18 02:43:22.073.
+Test Case '-[FocusVaultUITests.LocalizationUITests testEnglish]' started (Iteration 1 of 2).
+    t =     0.01s Start Test at 2026-12-18 02:43:22.079
+    t =     1.10s Set Up
+    t =     1.10s     Setting device orientation to Portrait
+    t =     1.11s         Device orientation changed to Portrait
+    t =     1.22s         Wait for com.apple.springboard to idle
+    t =     1.46s Open com.sim360.focusvault
+    t =     1.46s     Launch com.sim360.focusvault
+    t =     4.28s         Setting up automation session
+    t =    11.33s         Wait for com.sim360.focusvault to idle
+    t =    22.20s Waiting 25.0s for "Set Up Private Space" NavigationBar to exist
+    t =    23.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Set Up Private Space" NavigationBar`
+    t =    23.23s         Checking existence of `"Set Up Private Space" NavigationBar`
+    t =    24.61s Find the Target Application 'com.sim360.focusvault'
+    t =    25.96s Added attachment named 'en-setup'
+    t =    25.96s Tap "setup-passcode" SecureTextField
+    t =    25.96s     Wait for com.sim360.focusvault to idle
+    t =    25.98s     Find the "setup-passcode" SecureTextField
+    t =    26.43s     Check for interrupting elements affecting "setup-passcode" SecureTextField
+    t =    26.85s     Synthesize event
+    t =    27.34s     Wait for com.sim360.focusvault to idle
+    t =    34.50s Type '<redacted>' into "setup-passcode" SecureTextField
+    t =    34.50s     Wait for com.sim360.focusvault to idle
+    t =    34.69s     Find the "setup-passcode" SecureTextField
+    t =    38.64s     Check for interrupting elements affecting "setup-passcode" SecureTextField
+    t =    42.41s     Synthesize event
+    t =    42.90s     Wait for com.sim360.focusvault to idle
+    t =    44.03s Tap "setup-confirmation" SecureTextField
+    t =    44.03s     Wait for com.sim360.focusvault to idle
+    t =    44.71s     Find the "setup-confirmation" SecureTextField
+    t =    46.73s     Check for interrupting elements affecting "setup-confirmation" SecureTextField
+    t =    48.44s     Synthesize event
+    t =    49.14s     Wait for com.sim360.focusvault to idle
+    t =    50.28s Type '<redacted>' into "setup-confirmation" SecureTextField
+    t =    50.28s     Wait for com.sim360.focusvault to idle
+    t =    50.58s     Find the "setup-confirmation" SecureTextField
+    t =    51.45s     Check for interrupting elements affecting "setup-confirmation" SecureTextField
+    t =    52.30s     Synthesize event
+    t =    52.69s     Wait for com.sim360.focusvault to idle
+    t =    53.65s Tap "setup-create" Button
+    t =    53.65s     Wait for com.sim360.focusvault to idle
+    t =    53.66s     Find the "setup-create" Button
+    t =    54.86s     Check for interrupting elements affecting "setup-create" Button
+    t =    55.59s     Synthesize event
+    t =    56.04s     Wait for com.sim360.focusvault to idle
+    t =    60.80s Waiting 15.0s for "Timer" NavigationBar to exist
+    t =    61.83s     Checking `Expect predicate `existsNoRetry == 1` for object "Timer" NavigationBar`
+    t =    61.83s         Checking existence of `"Timer" NavigationBar`
+    t =    62.06s Find the Target Application 'com.sim360.focusvault'
+    t =    63.26s Added attachment named 'en-timer'
+    t =    63.27s Tap "Settings" Button
+    t =    63.27s     Wait for com.sim360.focusvault to idle
+    t =    63.28s     Find the "Settings" Button
+    t =    63.51s     Check for interrupting elements affecting "gearshape" Button
+    t =    63.89s     Synthesize event
+    t =    64.27s     Wait for com.sim360.focusvault to idle
+    t =    67.32s Waiting 10.0s for "Time Den" StaticText to exist
+    t =    68.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Time Den" StaticText`
+    t =    68.42s         Checking existence of `"Time Den" StaticText`
+    t =    68.71s Checking existence of `"timer-haptics-toggle" Switch`
+    t =    68.93s Find the Target Application 'com.sim360.focusvault'
+    t =    69.93s Added attachment named 'en-settings-name'
+    t =    69.93s Tap Button (Element at index 0)
+    t =    69.93s     Wait for com.sim360.focusvault to idle
+    t =    69.95s     Find the Button (Element at index 0)
+    t =    70.13s     Check for interrupting elements affecting "timer" Button
+    t =    70.30s     Synthesize event
+    t =    70.67s     Wait for com.sim360.focusvault to idle
+    t =    73.08s Tap "timer-duration" TextField
+    t =    73.08s     Wait for com.sim360.focusvault to idle
+    t =    73.13s     Find the "timer-duration" TextField
+    t =    73.60s     Check for interrupting elements affecting "timer-duration" TextField
+    t =    73.81s     Synthesize event
+    t =    74.17s     Wait for com.sim360.focusvault to idle
+    t =    76.07s Find the "timer-duration" TextField
+    t =    77.49s Type '00837624' into "timer-duration" TextField
+    t =    77.50s     Wait for com.sim360.focusvault to idle
+    t =    77.51s     Find the "timer-duration" TextField
+    t =    78.29s     Check for interrupting elements affecting "timer-duration" TextField
+    t =    78.93s     Synthesize event
+    t =    79.44s     Wait for com.sim360.focusvault to idle
+    t =    81.07s Tap "timer-confirm-input" Button
+    t =    81.07s     Wait for com.sim360.focusvault to idle
+    t =    81.15s     Find the "timer-confirm-input" Button
+    t =    81.51s     Check for interrupting elements affecting "timer-confirm-input" Button
+    t =    81.87s     Synthesize event
+    t =    82.61s     Wait for com.sim360.focusvault to idle
+    t =    87.29s Waiting 15.0s for "Private Space" NavigationBar to exist
+    t =    88.33s     Checking `Expect predicate `existsNoRetry == 1` for object "Private Space" NavigationBar`
+    t =    88.34s         Checking existence of `"Private Space" NavigationBar`
+    t =    89.14s Find the Target Application 'com.sim360.focusvault'
+    t =    90.18s Added attachment named 'en-private-space'
+    t =    90.18s Terminate com.sim360.focusvault:36208
+    t =    91.21s Tear Down
+Test Case '-[FocusVaultUITests.LocalizationUITests testEnglish]' passed (93.358 seconds).
+Test Case '-[FocusVaultUITests.LocalizationUITests testSimplifiedChinese]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-18 02:44:55.439
+    t =     0.04s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.06s         Wait for com.apple.springboard to idle
+    t =     0.07s Open com.sim360.focusvault
+    t =     0.08s     Launch com.sim360.focusvault
+    t =     0.91s         Setting up automation session
+    t =     7.65s         Wait for com.sim360.focusvault to idle
+    t =    19.22s Waiting 25.0s for "设置私人空间" NavigationBar to exist
+    t =    20.24s     Checking `Expect predicate `existsNoRetry == 1` for object "设置私人空间" NavigationBar`
+    t =    20.24s         Checking existence of `"设置私人空间" NavigationBar`
+    t =    21.46s Find the Target Application 'com.sim360.focusvault'
+    t =    22.44s Added attachment named 'zh-Hans-setup'
+    t =    22.44s Tap "setup-passcode" SecureTextField
+    t =    22.45s     Wait for com.sim360.focusvault to idle
+    t =    22.46s     Find the "setup-passcode" SecureTextField
+    t =    22.83s     Check for interrupting elements affecting "setup-passcode" SecureTextField
+    t =    23.35s     Synthesize event
+    t =    23.73s     Wait for com.sim360.focusvault to idle
+    t =    26.54s Type '<redacted>' into "setup-passcode" SecureTextField
+    t =    26.54s     Wait for com.sim360.focusvault to idle
+    t =    27.02s     Find the "setup-passcode" SecureTextField
+    t =    28.18s     Check for interrupting elements affecting "setup-passcode" SecureTextField
+    t =    29.05s     Synthesize event
+    t =    29.43s     Wait for com.sim360.focusvault to idle
+    t =    30.37s Tap "setup-confirmation" SecureTextField
+    t =    30.38s     Wait for com.sim360.focusvault to idle
+    t =    30.40s     Find the "setup-confirmation" SecureTextField
+    t =    31.47s     Check for interrupting elements affecting "setup-confirmation" SecureTextField
+    t =    32.10s     Synthesize event
+    t =    32.48s     Wait for com.sim360.focusvault to idle
+    t =    33.32s Type '<redacted>' into "setup-confirmation" SecureTextField
+    t =    33.32s     Wait for com.sim360.focusvault to idle
+    t =    33.38s     Find the "setup-confirmation" SecureTextField
+    t =    34.29s     Check for interrupting elements affecting "setup-confirmation" SecureTextField
+    t =    34.94s     Synthesize event
+    t =    35.32s     Wait for com.sim360.focusvault to idle
+    t =    36.01s Tap "setup-create" Button
+    t =    36.01s     Wait for com.sim360.focusvault to idle
+    t =    36.04s     Find the "setup-create" Button
+    t =    37.02s     Check for interrupting elements affecting "setup-create" Button
+    t =    37.64s     Synthesize event
+    t =    38.08s     Wait for com.sim360.focusvault to idle
+    t =    41.85s Waiting 15.0s for "计时器" NavigationBar to exist
+    t =    42.90s     Checking `Expect predicate `existsNoRetry == 1` for object "计时器" NavigationBar`
+    t =    42.90s         Checking existence of `"计时器" NavigationBar`
+    t =    43.23s Find the Target Application 'com.sim360.focusvault'
+    t =    44.15s Added attachment named 'zh-Hans-timer'
+    t =    44.16s Tap "设置" Button
+    t =    44.16s     Wait for com.sim360.focusvault to idle
+    t =    44.17s     Find the "设置" Button
+    t =    44.37s     Check for interrupting elements affecting "gearshape" Button
+    t =    44.58s     Synthesize event
+    t =    45.02s     Wait for com.sim360.focusvault to idle
+    t =    48.97s Waiting 10.0s for "时光独享" StaticText to exist
+    t =    49.99s     Checking `Expect predicate `existsNoRetry == 1` for object "时光独享" StaticText`
+    t =    49.99s         Checking existence of `"时光独享" StaticText`
+    t =    50.25s Checking existence of `"timer-haptics-toggle" Switch`
+    t =    50.57s Find the Target Application 'com.sim360.focusvault'
+    t =    51.55s Added attachment named 'zh-Hans-settings-name'
+    t =    51.56s Tap Button (Element at index 0)
+    t =    51.56s     Wait for com.sim360.focusvault to idle
+    t =    51.57s     Find the Button (Element at index 0)
+    t =    51.74s     Check for interrupting elements affecting "timer" Button
+    t =    51.94s     Synthesize event
+    t =    52.32s     Wait for com.sim360.focusvault to idle
+    t =    54.70s Tap "timer-duration" TextField
+    t =    54.70s     Wait for com.sim360.focusvault to idle
+    t =    54.72s     Find the "timer-duration" TextField
+    t =    55.34s     Check for interrupting elements affecting "timer-duration" TextField
+    t =    55.64s     Synthesize event
+    t =    56.00s     Wait for com.sim360.focusvault to idle
+    t =    58.47s Find the "timer-duration" TextField
+    t =    60.80s Type '00837624' into "timer-duration" TextField
+    t =    60.80s     Wait for com.sim360.focusvault to idle
+    t =    60.82s     Find the "timer-duration" TextField
+    t =    61.96s     Check for interrupting elements affecting "timer-duration" TextField
+    t =    62.72s     Synthesize event
+    t =    63.33s     Wait for com.sim360.focusvault to idle
+    t =    63.49s Tap "timer-confirm-input" Button
+    t =    63.49s     Wait for com.sim360.focusvault to idle
+    t =    64.28s     Find the "timer-confirm-input" Button
+    t =    65.58s     Check for interrupting elements affecting "timer-confirm-input" Button
+    t =    65.98s     Synthesize event
+    t =    66.37s     Wait for com.sim360.focusvault to idle
+    t =    72.09s Waiting 15.0s for "私人空间" NavigationBar to exist
+    t =    73.12s     Checking `Expect predicate `existsNoRetry == 1` for object "私人空间" NavigationBar`
+    t =    73.12s         Checking existence of `"私人空间" NavigationBar`
+    t =    73.66s Find the Target Application 'com.sim360.focusvault'
+    t =    74.77s Added attachment named 'zh-Hans-private-space'
+    t =    74.77s Terminate com.sim360.focusvault:38042
+    t =    75.79s Tear Down
+Test Case '-[FocusVaultUITests.LocalizationUITests testSimplifiedChinese]' passed (79.866 seconds).
+Test Case '-[FocusVaultUITests.LocalizationUITests testTraditionalChinese]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-18 02:46:15.307
+    t =     0.03s Set Up
+    t =     0.04s     Setting device orientation to Portrait
+    t =     0.05s         Wait for com.apple.springboard to idle
+    t =     0.07s Open com.sim360.focusvault
+    t =     0.07s     Launch com.sim360.focusvault
+    t =     0.78s         Setting up automation session
+    t =     7.35s         Wait for com.sim360.focusvault to idle
+    t =    19.11s Waiting 25.0s for "設定私人空間" NavigationBar to exist

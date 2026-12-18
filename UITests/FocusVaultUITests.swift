@@ -24,7 +24,7 @@ final class FocusVaultUITests: XCTestCase {
         }
 
         app.launchArguments = ["-ui-reset-state"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(setup.waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["reinstall-notice"].exists)
         create("00123456")
@@ -32,7 +32,7 @@ final class FocusVaultUITests: XCTestCase {
 
         // Same Keychain, cleared app container, as after a deletion and reinstall.
         app.launchArguments = ["-ui-reinstall-keep-keychain"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(setup.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["reinstall-notice"].waitForExistence(timeout: 8))
         keepScreenshot("reinstall-new-passcode")
@@ -41,7 +41,7 @@ final class FocusVaultUITests: XCTestCase {
 
         // A regular launch of an empty, already configured vault must not prompt again.
         app.launchArguments = []
-        app.launch()
+        launch(app)
         XCTAssertTrue(timer.waitForExistence(timeout: 20))
         XCTAssertFalse(setup.exists)
         let duration = app.textFields["timer-duration"]
@@ -58,7 +58,7 @@ final class FocusVaultUITests: XCTestCase {
         let app = XCUIApplication()
         let passcode = "00837624"
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
-        app.launch()
+        launch(app)
         for id in ["setup-passcode", "setup-confirmation"] {
             let field = app.secureTextFields[id]
             XCTAssertTrue(field.waitForExistence(timeout: 20))
@@ -94,13 +94,13 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 5))
         app.terminate()
         app.launchArguments = ["-ui-seed-media"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 15))
         XCTAssertEqual(duration.value as? String, "1234")
         app.buttons["结束"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         app.terminate()
-        app.launch()
+        launch(app)
         XCTAssertTrue(duration.waitForExistence(timeout: 15))
         XCTAssertEqual(duration.value as? String, "25")
         replaceText(in: duration, with: passcode)
@@ -162,7 +162,7 @@ final class FocusVaultUITests: XCTestCase {
         let app = XCUIApplication()
         let passcode = "12345678"
         app.launchArguments = ["-ui-seed-media", "-ui-reset-state"]
-        app.launch()
+        launch(app)
 
         let setupTitle = app.navigationBars["设置私人空间"]
         XCTAssertTrue(setupTitle.waitForExistence(timeout: 5))
@@ -370,7 +370,7 @@ final class FocusVaultUITests: XCTestCase {
         app.terminate()
         app.launchArguments.removeAll { $0 == "-ui-reset-state" }
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(timerTitle.waitForExistence(timeout: 5))
         app.swipeUp()
         XCTAssertTrue(app.buttons["timer-start"].exists)
@@ -380,7 +380,7 @@ final class FocusVaultUITests: XCTestCase {
     func testGalleryMenuPlacement() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-tall-thumbnail", "-ui-seed-video"]
-        app.launch()
+        launch(app)
         let code = "05936127"
         for id in ["setup-passcode", "setup-confirmation"] {
             let field = app.secureTextFields[id]
@@ -454,7 +454,7 @@ final class FocusVaultUITests: XCTestCase {
     func testOrganizingVideoSearchTrashAndBatchExport() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-seed-video"]
-        app.launch()
+        launch(app)
         XCTAssertTrue(app.secureTextFields["setup-passcode"].waitForExistence(timeout: 5))
         app.secureTextFields["setup-passcode"].tap()
         app.secureTextFields["setup-passcode"].typeText("12345678")
@@ -565,6 +565,12 @@ final class FocusVaultUITests: XCTestCase {
     private func openMenu(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 5))
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    // Existing interaction assertions use Chinese labels; language coverage has its own suite.
+    private func launch(_ app: XCUIApplication) {
+        app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
     }
 
     private func replaceText(in field: XCUIElement, with value: String) {

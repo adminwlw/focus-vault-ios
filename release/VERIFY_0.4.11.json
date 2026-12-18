@@ -1,0 +1,51 @@
+{
+  "run_id": "50204919598",
+  "commit": "b2c95c3bb091a98be7bfb12e9f7ae06cd9fbf460",
+  "artifact_id": "17185179752",
+  "filename": "TimeDen-0.4.11-unsigned.ipa",
+  "size_bytes": 1686234,
+  "sha256": "bd4906981aba16ef98eec20625dfa5adf1cf0afb0aeb52d11383feee7f932b33",
+  "version": "0.4.11",
+  "build": "22",
+  "bundle_id": "com.sim360.focusvault",
+  "architecture": "arm64",
+  "signed": false,
+  "localized": {
+    "en": {
+      "display_name": "Time Den",
+      "translation_count": 350,
+      "permission_count": 5
+    },
+    "zh-Hans": {
+      "display_name": "时光独享",
+      "translation_count": 350,
+      "permission_count": 5
+    },
+    "zh-Hant": {
+      "display_name": "時光獨享",
+      "translation_count": 350,
+      "permission_count": 5
+    }
+  },
+  "scope": "Device IPA verified; English and Simplified Chinese UI flows and 43 unit regressions passed. Traditional Chinese runtime flow incomplete.",
+  "initial_simulator_run": {
+    "run_id": "50204919598",
+    "status": "cancelled",
+    "simplified_chinese": "passed",
+    "english": "simulator event synthesis timed out on the first tap",
+    "traditional_chinese": "interrupted before completion"
+  },
+  "simulator_verification": {
+    "run_id": "50207991214",
+    "commit": "9dda993da9f13b744aae74f5447c5f8985cc7579",
+    "artifact_id": "17189841692",
+    "app_source_matches_device_build": true,
+    "model": "iPhone 17 Pro",
+    "unit_tests_passed": 43,
+    "unit_tests_failures": 0,
+    "english_flow": "passed: setup, timer, settings Time Den, Private Space",
+    "simplified_chinese_flow": "passed: setup, timer, settings 时光独享, Private Space",
+    "traditional_chinese_flow": "incomplete: task time limit after launch",
+    "overall_run": "failure: test step time limit; screenshot export had no completed result bundle"
+  }
+}

@@ -83,6 +83,7 @@ jobs:
           retention-days: 30
 
       - name: Verify English and Chinese interfaces
+        if: inputs.run_tests == true
         run: |
           set -o pipefail
           xcrun simctl list devices available -j > build/localization-devices.json
@@ -94,7 +95,7 @@ jobs:
             -resultBundlePath build/Localization.xcresult 2>&1 | tee build/localization.log
 
       - name: Export localized screenshots
-        if: always()
+        if: always() && inputs.run_tests == true
         run: |
           mkdir -p build/localization-screens
           if test -d build/Localization.xcresult; then
@@ -102,7 +103,7 @@ jobs:
           fi
 
       - name: Upload localization evidence
-        if: always()
+        if: always() && inputs.run_tests == true
         uses: actions/upload-artifact@v4
         with:
           name: TimeDen-localization-${{ github.run_id }}
