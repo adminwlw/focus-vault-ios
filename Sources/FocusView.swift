@@ -275,7 +275,8 @@ struct FocusView: View {
 
     private var durationField: some View {
         HStack(spacing: 8) {
-            TextField(L("分钟"), text: $durationInput)
+            TextField("", text: $durationInput)
+                .accessibilityLabel(L("计时时长"))
                 .multilineTextAlignment(.trailing)
                 .keyboardType(.numberPad)
                 .textInputAutocapitalization(.never)

@@ -1,6 +1,12 @@
 name: Verify Time Den languages
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      compact:
+        description: Prefer a small iPhone screen
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -8,19 +14,23 @@ permissions:
 jobs:
   localization:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Prepare current simulator
+        env:
+          COMPACT: ${{ inputs.compact }}
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash .github/generate-project.sh
           mkdir -p build
           xcrun simctl list devices available -j > build/devices.json
           python3 - <<'PY' >> "$GITHUB_ENV"
-          import json
+          import json, os
           choices = [d for runtime, group in json.load(open('build/devices.json'))['devices'].items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
-          models = ['iPhone SE (3rd generation)', 'iPhone 16e', 'iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
+          models = ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
+          if os.environ['COMPACT'] == 'true':
+              models = ['iPhone SE (3rd generation)', 'iPhone 16e'] + models
           device = next((d for name in models for d in reversed(choices) if d['name'] == name), choices[-1])
           print('UDID=' + device['udid'])
           print('MODEL=' + device['name'])

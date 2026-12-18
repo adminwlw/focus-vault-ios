@@ -84,6 +84,7 @@ final class LocalizationUITests: XCTestCase {
         let duration = app.textFields["timer-duration"]
         tap(duration)
         XCTAssertTrue(app.buttons["timer-confirm-input"].waitForExistence(timeout: 10))
+        try capture(app, "\(language)-07b-keyboard")
         duration.typeText(passcode)
         tap(app.buttons["timer-confirm-input"])
         try show(app.navigationBars[vault], "08-private-space")
@@ -109,6 +110,11 @@ final class LocalizationUITests: XCTestCase {
         tap(app.navigationBars.buttons[cancel])
         tap(app.buttons.matching(identifier: "vault-media-link").firstMatch)
         try show(app.buttons["detail-lock"], "14-preview")
+        tap(app.buttons[title("Item Details", "项目详情", "項目詳情")])
+        try show(app.textFields["media-display-name"], "14b-editor")
+        app.swipeUp()
+        try capture(app, "\(language)-14c-file-info")
+        tap(app.navigationBars.buttons[cancel])
         let preview = app.images["preview-photo-content"]
         XCTAssertTrue(preview.waitForExistence(timeout: 15))
         preview.swipeDown()
