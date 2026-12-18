@@ -193,6 +193,8 @@ struct VaultUsageHelp: View {
             Section(L("退出与导出")) {
                 Text(L("从相册内容区最左边缘向右滑动可锁定。选择时横滑可连续勾选或取消，竖滑滚动，右滑不会退出。"))
                 Text(L("导出会在文件或其他 App 留下可见副本；批量导出前请确认保存位置。"))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("usage-export-note")
             }
         }
         .navigationTitle(L("使用说明")).navigationBarTitleDisplayMode(.inline)

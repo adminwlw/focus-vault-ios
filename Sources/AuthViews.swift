@@ -104,6 +104,7 @@ struct VaultSetupView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .padding(.bottom, focusedField == nil ? 0 : 56)
             }
             .background(Sky.wash.ignoresSafeArea())
             .navigationTitle(L("设置私人空间"))

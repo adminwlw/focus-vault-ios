@@ -1255,41 +1255,44 @@ private struct VaultManagementView: View {
     let onLock: () -> Void
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label(L("本机媒体占用"), systemImage: "square.stack.3d.up").font(.subheadline)
-                            Text(ByteCountFormatter.string(fromByteCount: store.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, countStyle: .file))
-                                .font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
-                            VaultCounts(items: store.activeItems)
-                        }
-                        Spacer()
-                        Image(systemName: "checkmark.shield").font(.largeTitle).foregroundStyle(Sky.blue)
-                    }.padding(.vertical, 14)
-                }.listRowBackground(Sky.blue.opacity(0.085))
-                Section(L("安全")) {
-                    NavigationLink(L("修改口令")) { ChangePasscodeView() }
-                    NavigationLink(L("面容 ID / 触控 ID")) { VaultBiometricSettings() }
+        // Keep the lock action outside every pushed screen's scrollable viewport.
+        VStack(spacing: 0) {
+            NavigationStack {
+                Form {
+                    Section {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label(L("本机媒体占用"), systemImage: "square.stack.3d.up").font(.subheadline)
+                                Text(ByteCountFormatter.string(fromByteCount: store.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, countStyle: .file))
+                                    .font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                                VaultCounts(items: store.activeItems)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.shield").font(.largeTitle).foregroundStyle(Sky.blue)
+                        }.padding(.vertical, 14)
+                    }.listRowBackground(Sky.blue.opacity(0.085))
+                    Section(L("安全")) {
+                        NavigationLink(L("修改口令")) { ChangePasscodeView() }
+                        NavigationLink(L("面容 ID / 触控 ID")) { VaultBiometricSettings() }
+                    }
+                    Section(L("管理")) {
+                        Button { originals = true } label: { Label(L("系统原件"), systemImage: "photo") }
+                        Button { trash = true } label: { Label(localizedCount(store.deletedItems.count, one: "最近删除（1 项）", other: "最近删除（%@ 项）"), systemImage: "trash") }
+                        NavigationLink(L("使用说明")) { VaultUsageHelp() }
+                    }
                 }
-                Section(L("管理")) {
-                    Button { originals = true } label: { Label(L("系统原件"), systemImage: "photo") }
-                    Button { trash = true } label: { Label(localizedCount(store.deletedItems.count, one: "最近删除（1 项）", other: "最近删除（%@ 项）"), systemImage: "trash") }
-                    NavigationLink(L("使用说明")) { VaultUsageHelp() }
+                .sheet(isPresented: $originals) { VaultOriginalsView(onLock: onLock) }
+                .sheet(isPresented: $trash) { RecentlyDeletedView(onLock: onLock) }
+                .navigationTitle(L("管理私人空间"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("完成")) { dismiss() }
+                    }
                 }
             }
-            .sheet(isPresented: $originals) { VaultOriginalsView(onLock: onLock) }
-            .sheet(isPresented: $trash) { RecentlyDeletedView(onLock: onLock) }
-            .navigationTitle(L("管理私人空间"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("完成")) { dismiss() }
-                }
-            }
+            VaultLockBar(onLock: onLock)
         }
-        .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
     }
 }
 

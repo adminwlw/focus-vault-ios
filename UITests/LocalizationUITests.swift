@@ -148,8 +148,13 @@ final class LocalizationUITests: XCTestCase {
         show(app.navigationBars[help], "21-help")
         app.swipeUp()
         app.swipeUp()
-        capture(app, "\(language)-22-help-end")
-        tap(app.buttons["modal-lock"])
+        let lastNote = app.staticTexts["usage-export-note"]
+        let lock = app.buttons["modal-lock"]
+        XCTAssertTrue(lastNote.waitForExistence(timeout: 10))
+        if lastNote.frame.maxY > lock.frame.minY { app.swipeUp() }
+        show(lastNote, "22-help-end")
+        XCTAssertLessThanOrEqual(lastNote.frame.maxY, lock.frame.minY)
+        tap(lock)
         show(app.buttons["timer-start"], "23-timer")
         XCUIDevice.shared.orientation = .landscapeLeft
         show(duration, "24-landscape")
