@@ -25,6 +25,8 @@ jobs:
           print('UDID=' + device['udid'])
           print('MODEL=' + device['name'])
           PY
+      - name: Boot selected simulator
+        run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl bootstatus "$UDID" -b
       - name: Build simulator and test bundles
