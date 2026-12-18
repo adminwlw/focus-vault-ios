@@ -56,8 +56,7 @@ final class LocalizationUITests: XCTestCase {
         let first = app.secureTextFields["setup-passcode"]
         tap(first)
         first.typeText(String(passcode.prefix(2)))
-        checkPasscodeWarning(in: app)
-        capture(app, "\(language)-03-validation")
+        checkPasscodeWarning(in: app, name: "\(language)-03-validation")
         first.typeText(String(passcode.dropFirst(2)))
         let second = app.secureTextFields["setup-confirmation"]
         let keyboardDone = app.toolbars.buttons[title("Done", "完成", "完成")].firstMatch
@@ -174,16 +173,20 @@ final class LocalizationUITests: XCTestCase {
         app.swipeDown()
         tap(first)
         first.typeText("00")
-        checkPasscodeWarning(in: app)
-        capture(app, "\(language)-27-large-validation")
+        checkPasscodeWarning(in: app, name: "\(language)-27-large-validation")
     }
 
-    private func checkPasscodeWarning(in app: XCUIApplication) {
+    private func checkPasscodeWarning(in app: XCUIApplication, name: String) {
         let warning = app.descendants(matching: .any).matching(identifier: "setup-validation").firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 12))
         let second = app.secureTextFields["setup-confirmation"]
-        XCTAssertTrue(warning.isHittable)
-        XCTAssertLessThanOrEqual(warning.frame.maxY, second.frame.minY)
+        capture(app, name)
+        // The warning is read-only text. Check its rendered bounds, not touch handling.
+        let frame = warning.frame
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(frame))
+        XCTAssertLessThanOrEqual(frame.maxY, second.frame.minY)
+        print("WARNING_FRAME \(name) \(frame) confirmation \(second.frame)")
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {
