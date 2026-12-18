@@ -60,6 +60,10 @@ final class LocalizationUITests: XCTestCase {
         capture(app, "\(language)-03-validation")
         first.typeText(String(passcode.dropFirst(2)))
         let second = app.secureTextFields["setup-confirmation"]
+        let keyboardDone = app.toolbars.buttons[title("Done", "完成", "完成")].firstMatch
+        if keyboardDone.exists {
+            XCTAssertLessThanOrEqual(second.frame.maxY, keyboardDone.frame.minY)
+        }
         tap(second)
         second.typeText(passcode)
         tap(app.buttons["setup-create"])
@@ -143,6 +147,7 @@ final class LocalizationUITests: XCTestCase {
         tap(app.buttons[help])
         show(app.navigationBars[help], "21-help")
         app.swipeUp()
+        app.swipeUp()
         capture(app, "\(language)-22-help-end")
         tap(app.buttons["modal-lock"])
         show(app.buttons["timer-start"], "23-timer")
@@ -156,6 +161,7 @@ final class LocalizationUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         app.launch()
         show(app.navigationBars[setup], "25-large-setup")
+        app.swipeUp()
         app.swipeUp()
         capture(app, "\(language)-26-large-notices")
         app.swipeDown()

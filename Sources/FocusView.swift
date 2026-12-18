@@ -36,6 +36,7 @@ struct FocusView: View {
                     primaryControls
                         .frame(maxWidth: 480)
                         .padding(.horizontal, 22).padding(.vertical, vertical == .compact ? 5 : 10)
+                        .padding(.bottom, keyboardToolbarClearance)
                         .frame(maxWidth: .infinity)
                         .background(.regularMaterial)
                 }
@@ -83,6 +84,12 @@ struct FocusView: View {
                 durationInput = field == .duration ? "" : String(confirmedMinutes)
             }
         }
+    }
+
+    // On iOS 26 the floating keyboard actions can overlap the bottom of the Start button.
+    private var keyboardToolbarClearance: CGFloat {
+        if #available(iOS 26, *), focusedField == .duration, vertical != .compact { return 32 }
+        return 0
     }
 
     @ViewBuilder

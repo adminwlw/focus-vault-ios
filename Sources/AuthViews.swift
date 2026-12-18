@@ -28,71 +28,83 @@ struct VaultSetupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    VStack(spacing: 12) {
-                        Image(systemName: "lock.fill").font(.title).foregroundStyle(Sky.blue)
-                            .frame(width: 62, height: 62).background(Sky.paper, in: Circle())
-                            .shadow(color: Sky.blue.opacity(0.13), radius: 12, y: 6)
-                        if mode == .reinstalled {
-                            Text(L("本机没有原相册数据，请设置新密码。"))
-                                .font(.headline).multilineTextAlignment(.center)
-                                .accessibilityIdentifier("reinstall-notice")
-                        }
-                        Text(L("设置至少 4 位数字密码，建议使用 8 位以上。"))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity)
-                }.listRowBackground(Color.clear)
-                Section {
-                    SecureField(L("设置口令"), text: $passcode)
-                        .keyboardType(.numberPad)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.next)
-                        .focused($focusedField, equals: .passcode)
-                        .onSubmit { focusedField = .confirmation }
-                        .accessibilityIdentifier("setup-passcode")
-                    SecureField(L("再次输入"), text: $confirmation)
-                        .keyboardType(.numberPad)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.next)
-                        .focused($focusedField, equals: .confirmation)
-                        .onSubmit { focusedField = .hint }
-                        .accessibilityIdentifier("setup-confirmation")
-                    TextField(L("提示词（可选）"), text: $hint)
-                        .submitLabel(.done)
-                        .focused($focusedField, equals: .hint)
-                        .onSubmit {
-                            focusedField = nil
-                            if canCreate { create() }
-                        }
+            ScrollViewReader { scroller in
+                Form {
+                    Section {
+                        VStack(spacing: 12) {
+                            Image(systemName: "lock.fill").font(.title).foregroundStyle(Sky.blue)
+                                .frame(width: 62, height: 62).background(Sky.paper, in: Circle())
+                                .shadow(color: Sky.blue.opacity(0.13), radius: 12, y: 6)
+                            if mode == .reinstalled {
+                                Text(L("本机没有原相册数据，请设置新密码。"))
+                                    .font(.headline).multilineTextAlignment(.center)
+                                    .accessibilityIdentifier("reinstall-notice")
+                            }
+                            Text(L("设置至少 4 位数字密码，建议使用 8 位以上。"))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity)
+                    }.listRowBackground(Color.clear)
+                    Section {
+                        SecureField(L("设置口令"), text: $passcode)
+                            .keyboardType(.numberPad)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focusedField, equals: .passcode)
+                            .onSubmit { focusedField = .confirmation }
+                            .accessibilityIdentifier("setup-passcode")
+                            .id(Field.passcode)
+                        SecureField(L("再次输入"), text: $confirmation)
+                            .keyboardType(.numberPad)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focusedField, equals: .confirmation)
+                            .onSubmit { focusedField = .hint }
+                            .accessibilityIdentifier("setup-confirmation")
+                            .id(Field.confirmation)
+                        TextField(L("提示词（可选）"), text: $hint)
+                            .submitLabel(.done)
+                            .focused($focusedField, equals: .hint)
+                            .id(Field.hint)
+                            .onSubmit {
+                                focusedField = nil
+                                if canCreate { create() }
+                            }
 
-                    if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
-                        validationLabel(L("口令至少需要 4 位数字。"))
-                    } else if !confirmation.isEmpty && confirmation != passcode {
-                        validationLabel(L("两次输入的口令不一致。"))
-                    } else if !passcode.isEmpty
-                                && !trimmedHint.isEmpty
-                                && trimmedHint.localizedCaseInsensitiveContains(passcode) {
-                        validationLabel(L("提示词不能包含完整口令。"))
+                        if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
+                            validationLabel(L("口令至少需要 4 位数字。"))
+                        } else if !confirmation.isEmpty && confirmation != passcode {
+                            validationLabel(L("两次输入的口令不一致。"))
+                        } else if !passcode.isEmpty
+                                    && !trimmedHint.isEmpty
+                                    && trimmedHint.localizedCaseInsensitiveContains(passcode) {
+                            validationLabel(L("提示词不能包含完整口令。"))
+                        }
+                    } header: {
+                        Text(L("设置密码"))
+                    } footer: {
+                        Text(L("密码无法找回。卸载 App 或设备损坏后，私人媒体可能永久丢失。"))
                     }
-                } header: {
-                    Text(L("设置密码"))
-                } footer: {
-                    Text(L("密码无法找回。卸载 App 或设备损坏后，私人媒体可能永久丢失。"))
-                }
 
-                Section {
-                    Label(L("媒体会加密保存在 App 内"), systemImage: "lock.shield")
-                    Label(L("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭"), systemImage: "photo.on.rectangle")
-                    Label(L("卸载 App 会删除私人媒体，请先自行导出需要保留的项目"), systemImage: "exclamationmark.triangle")
-                    Label(L("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。"), systemImage: "timer")
+                    Section {
+                        Label(L("媒体会加密保存在 App 内"), systemImage: "lock.shield")
+                        Label(L("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭"), systemImage: "photo.on.rectangle")
+                        Label(L("卸载 App 会删除私人媒体，请先自行导出需要保留的项目"), systemImage: "exclamationmark.triangle")
+                        Label(L("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。"), systemImage: "timer")
+                    }
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: focusedField) { field in
+                    guard let field else { return }
+                    // Keep the next field and validation text above the keyboard toolbar.
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        scroller.scrollTo(field, anchor: .top)
+                    }
+                }
+                .scrollContentBackground(.hidden)
             }
-            .scrollContentBackground(.hidden)
             .background(Sky.wash.ignoresSafeArea())
             .navigationTitle(L("设置私人空间"))
             .navigationBarTitleDisplayMode(.inline)
@@ -122,6 +134,7 @@ struct VaultSetupView: View {
         Label(message, systemImage: "exclamationmark.circle.fill")
             .font(.footnote)
             .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("setup-validation")
     }
 
