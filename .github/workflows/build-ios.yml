@@ -51,8 +51,12 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.10"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "21"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.11"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "22"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hant.lproj/InfoPlist.strings")" = "時光獨享"
           /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
@@ -64,19 +68,48 @@ jobs:
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/FocusVault-0.4.10-unsigned.ipa
-          shasum -a 256 build/FocusVault-0.4.10-unsigned.ipa > build/FocusVault-0.4.10-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.11-unsigned.ipa
+          shasum -a 256 build/TimeDen-0.4.11-unsigned.ipa > build/TimeDen-0.4.11-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FocusVault-iOS-0.4.10-build-21
+          name: TimeDen-iOS-0.4.11-build-22
           path: |
-            build/FocusVault-0.4.10-unsigned.ipa
-            build/FocusVault-0.4.10-unsigned.ipa.sha256
+            build/TimeDen-0.4.11-unsigned.ipa
+            build/TimeDen-0.4.11-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Verify English and Chinese interfaces
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/localization-devices.json
+          UDID=$(python3 -c 'import json; d=json.load(open("build/localization-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/LocalizationUITests \
+            -resultBundlePath build/Localization.xcresult 2>&1 | tee build/localization.log
+
+      - name: Export localized screenshots
+        if: always()
+        run: |
+          mkdir -p build/localization-screens
+          if test -d build/Localization.xcresult; then
+            xcrun xcresulttool export attachments --path build/Localization.xcresult --output-path build/localization-screens
+          fi
+
+      - name: Upload localization evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-localization-${{ github.run_id }}
+          path: |
+            build/localization.log
+            build/localization-screens
+          retention-days: 7
 
       - name: Run unit tests
         if: inputs.run_tests == true

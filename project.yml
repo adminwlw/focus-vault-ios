@@ -1,5 +1,6 @@
 name: FocusVault
 options:
+  developmentLanguage: en
   bundleIdPrefix: com.sim360
   deploymentTarget:
     iOS: "16.0"
@@ -7,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.4.10"
-    CURRENT_PROJECT_VERSION: "21"
+    MARKETING_VERSION: "0.4.11"
+    CURRENT_PROJECT_VERSION: "22"
     DEVELOPMENT_TEAM: ""
 targets:
   FocusVault:
@@ -29,8 +30,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "0.4.10"
-        CURRENT_PROJECT_VERSION: "21"
+        MARKETING_VERSION: "0.4.11"
+        CURRENT_PROJECT_VERSION: "22"
     scheme:
       testTargets:
         - FocusVaultTests

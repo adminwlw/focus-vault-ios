@@ -58,8 +58,8 @@ struct MinuteDialTrack: View {
                     }
                 })
             .accessibilityElement()
-            .accessibilityLabel("调节计时分钟数")
-            .accessibilityValue("\(minutes) 分钟")
+            .accessibilityLabel(L("调节计时分钟数"))
+            .accessibilityValue(L("%@ 分钟", String(describing: minutes)))
             .accessibilityIdentifier("timer-minute-dial")
             .accessibilityAdjustableAction { direction in
                 switch direction {

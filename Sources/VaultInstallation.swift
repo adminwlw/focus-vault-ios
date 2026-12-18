@@ -25,7 +25,7 @@ enum VaultLocalState: Equatable {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             return .empty
         }
-        let unsafe = ValidationError("本机相册目录不完整。请保留当前安装和数据，暂时无法创建新密码。")
+        let unsafe = ValidationError(L("本机相册目录不完整。请保留当前安装和数据，暂时无法创建新密码。"))
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw unsafe }
         let entries = try manager.contentsOfDirectory(atPath: root.path)
         if entries.contains("index.vault") {

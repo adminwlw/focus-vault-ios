@@ -3,7 +3,7 @@ import Photos
 
 struct VaultPhotoAccessDenied: LocalizedError {
     var errorDescription: String? {
-        "请在系统设置中允许添加照片，再重新保存。"
+        L("请在系统设置中允许添加照片，再重新保存。")
     }
 }
 

@@ -17,13 +17,13 @@ struct RootView: View {
             FocusView {
                 openUnlockedVault()
             }
-            .tabItem { Label("计时", systemImage: "timer") }
+            .tabItem { Label(L("计时"), systemImage: "timer") }
 
             StopwatchView()
-            .tabItem { Label("秒表", systemImage: "stopwatch") }
+            .tabItem { Label(L("秒表"), systemImage: "stopwatch") }
 
             SettingsView()
-                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tabItem { Label(L("设置"), systemImage: "gearshape") }
         }
         .allowsHitTesting(launchMode == .existing)
         .accessibilityHidden(launchMode != .existing)
@@ -31,9 +31,9 @@ struct RootView: View {
             if let startupError {
                 VStack(spacing: 20) {
                     Image(systemName: "lock.shield").font(.largeTitle).foregroundStyle(Sky.blue)
-                    Text("暂时无法确认本机数据").font(.title2.bold())
+                    Text(L("暂时无法确认本机数据")).font(.title2.bold())
                     Text(startupError).font(.body).foregroundStyle(.secondary)
-                    Button("重新检查", action: checkInstallation).buttonStyle(SkyAction())
+                    Button(L("重新检查"), action: checkInstallation).buttonStyle(SkyAction())
                 }
                 .multilineTextAlignment(.center).padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,13 +61,13 @@ struct RootView: View {
                     lockForBackground()
                 }
         }
-        .alert("无法打开私人空间", isPresented: Binding(
+        .alert(L("无法打开私人空间"), isPresented: Binding(
             get: { vaultError != nil },
             set: { if !$0 { vaultError = nil } }
         )) {
-            Button("好", role: .cancel) { vaultError = nil }
+            Button(L("好"), role: .cancel) { vaultError = nil }
         } message: {
-            Text(vaultError ?? "未知错误")
+            Text(vaultError ?? L("未知错误"))
         }
         .background(PrivacyScreen().frame(width: 0, height: 0))
         .onAppear {

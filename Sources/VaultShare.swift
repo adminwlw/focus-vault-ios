@@ -11,7 +11,7 @@ enum VaultShareNotice: Equatable {
     }
 
     var message: String {
-        self == .saved ? "已保存到系统相册" : "导出失败，请重试"
+        self == .saved ? L("已保存到系统相册") : L("导出失败，请重试")
     }
 }
 
@@ -48,15 +48,15 @@ struct VaultSharePresenter: ViewModifier {
             }
             .onDisappear { work?.cancel() }
             .onChange(of: ids) { _ in work?.cancel() }
-            .alert("无法导出", isPresented: Binding(
+            .alert(L("无法导出"), isPresented: Binding(
                 get: { failure != nil }, set: { if !$0 { failure = nil } }
             )) {
                 if failure is VaultPhotoAccessDenied, let url = URL(string: UIApplication.openSettingsURLString) {
-                    Button("前往设置") { openURL(url) }
+                    Button(L("前往设置")) { openURL(url) }
                 }
-                Button("好", role: .cancel) { failure = nil }
+                Button(L("好"), role: .cancel) { failure = nil }
             } message: {
-                Text(failure?.localizedDescription ?? "请重试。")
+                Text(failure?.localizedDescription ?? L("请重试。"))
             }
             .sheet(item: $files) { export in
                 VaultShareSheet(export: export) { result in
@@ -131,15 +131,15 @@ private struct VaultExportProgress: View {
             Color.black.opacity(0.22).accessibilityHidden(true)
             VStack(spacing: 14) {
                 ProgressView().tint(Sky.blue)
-                Text(committing ? "正在保存到系统相册…" : "正在准备导出…")
+                Text(committing ? L("正在保存到系统相册…") : L("正在准备导出…"))
                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 Divider()
                 HStack(spacing: 0) {
                     if !committing {
-                        Button("取消", action: cancel).frame(maxWidth: .infinity, minHeight: 44)
+                        Button(L("取消"), action: cancel).frame(maxWidth: .infinity, minHeight: 44)
                         Divider().frame(height: 22)
                     }
-                    Button("锁定退出", action: lock).frame(maxWidth: .infinity, minHeight: 44)
+                    Button(L("锁定退出"), action: lock).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .font(.subheadline.weight(.semibold))
             }

@@ -1,4 +1,4 @@
-# FocusVault Native Design System
+# Time Den · 时光独享 Native Design System
 
 本文件是源码实现的快速约束。完整交互和适配说明见项目根目录 `UI_DESIGN.md`。
 

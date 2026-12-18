@@ -83,8 +83,8 @@ struct VaultCounts: View {
     var body: some View {
         let photos = items.lazy.filter { $0.mediaKind == .photo }.count
         HStack(spacing: 18) {
-            Label("\(photos) 张照片", systemImage: "photo")
-            Label("\(items.count - photos) 个视频", systemImage: "video")
+            Label(L("%@ 张照片", String(describing: photos)), systemImage: "photo")
+            Label(L("%@ 个视频", String(describing: items.count - photos)), systemImage: "video")
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .font(.subheadline.monospacedDigit())

@@ -7,7 +7,7 @@ struct FocusView: View {
     @Environment(\.verticalSizeClass) private var vertical
     @State private var showReminders = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var taskName = "计时"
+    @State private var taskName = L("计时")
     @State private var durationInput = String(FocusTimerState.defaultMinutes)
     @State private var confirmedMinutes = FocusTimerState.defaultMinutes
     @AppStorage("vault-entry-practice-needed") private var entryPractice = false
@@ -42,33 +42,33 @@ struct FocusView: View {
             }
             .background(Sky.wash.ignoresSafeArea())
             .toolbarBackground(.hidden, for: .navigationBar)
-            .navigationTitle("计时器")
+            .navigationTitle(L("计时器"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("计时结束提醒", isPresented: $showReminders, titleVisibility: .visible) {
-                Button(store.remindersEnabled ? "关闭提醒" : "开启提醒") { store.remindersEnabled.toggle() }
-                Button("取消", role: .cancel) {}
+            .confirmationDialog(L("计时结束提醒"), isPresented: $showReminders, titleVisibility: .visible) {
+                Button(store.remindersEnabled ? L("关闭提醒") : L("开启提醒")) { store.remindersEnabled.toggle() }
+                Button(L("取消"), role: .cancel) {}
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showReminders = true } label: {
                         SkySymbol(icon: store.remindersEnabled ? "bell.fill" : "bell")
-                    }.accessibilityLabel("计时结束提醒")
+                    }.accessibilityLabel(L("计时结束提醒"))
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if focusedField == .duration {
-                        Button("确认") { submitInput(start: false) }
+                        Button(L("确认")) { submitInput(start: false) }
                             .fontWeight(.semibold)
                             .accessibilityIdentifier("timer-confirm-input")
                         Spacer()
-                        Button("完成") { cancelInput() }
+                        Button(L("完成")) { cancelInput() }
                     } else {
-                        Button("完成") { cancelInput() }
+                        Button(L("完成")) { cancelInput() }
                         Spacer()
                     }
                 }
             }
             .onAppear {
-                taskName = store.state.taskName == "专注任务" ? "计时" : store.state.taskName
+                taskName = ["专注任务", "计时", "Timer"].contains(store.state.taskName) ? L("计时") : store.state.taskName
                 resetDuration()
             }
             .onChange(of: scenePhase) { phase in
@@ -101,7 +101,7 @@ struct FocusView: View {
                 }
                 if size.height >= 228 { practiceHint }
                 else if size.height >= 116 {
-                    Button("暂不练习") { entryPractice = false }
+                    Button(L("暂不练习")) { entryPractice = false }
                 }
             } else if landscape {
                 timerDial(side: max(120, min(226, size.height - 16, size.width * 0.36)))
@@ -112,7 +112,7 @@ struct FocusView: View {
             }
             VStack(spacing: spacing) {
                 HStack(spacing: 6) {
-                    Text("计时时长").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(L("计时时长")).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                     if isEditable && focusedField == nil { stepButton(-1) }
                     durationField
@@ -128,7 +128,7 @@ struct FocusView: View {
                             HStack {
                                 Text(phaseLabel)
                                 Spacer()
-                                Text("已用 \(formattedTime(max(0, store.state.plannedSeconds - store.remainingSeconds)))")
+                                Text(L("已用 %@", String(describing: formattedTime(max(0, store.state.plannedSeconds - store.remainingSeconds)))))
                             }.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
@@ -166,15 +166,15 @@ struct FocusView: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .disabled(!(1...FocusTimerState.maximumMinutes).contains(shownMinutes + step))
-        .accessibilityLabel(step < 0 ? "减少一分钟" : "增加一分钟")
+        .accessibilityLabel(step < 0 ? L("减少一分钟") : L("增加一分钟"))
     }
 
     private var practiceHint: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("练习进入私人空间").font(.headline)
-            Text(practiceError ? "请在时长框输入刚设置的完整口令，再点键盘“确认”。" : "点计时时长，输入刚设置的口令，再点键盘“确认”。平时输入普通分钟数即可计时。")
+            Text(L("练习进入私人空间")).font(.headline)
+            Text(practiceError ? L("请在时长框输入刚设置的完整口令，再点键盘“确认”。") : L("点计时时长，输入刚设置的口令，再点键盘“确认”。平时输入普通分钟数即可计时。"))
                 .font(.subheadline)
-            Button("暂不练习") { entryPractice = false }
+            Button(L("暂不练习")) { entryPractice = false }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,7 +218,7 @@ struct FocusView: View {
             SkyDial(fraction: dialFraction, tracking: dialDraft)
             VStack(spacing: side < 240 ? 4 : 7) {
                 HStack(spacing: 4) {
-                    TextField("计时", text: $taskName)
+                    TextField(L("计时"), text: $taskName)
                         .multilineTextAlignment(.center)
                         .submitLabel(.done)
                         .focused($focusedField, equals: .taskName)
@@ -230,13 +230,13 @@ struct FocusView: View {
                 Text(formattedTime(dialSeconds))
                     .font(.system(size: min(timerTextSize, side * 0.245), weight: .thin, design: .rounded))
                     .monospacedDigit().minimumScaleFactor(0.35).lineLimit(1)
-                    .accessibilityLabel("剩余时间 \(formattedTime(dialSeconds))")
+                    .accessibilityLabel(L("剩余时间 %@", String(describing: formattedTime(dialSeconds))))
                 if store.state.phase == .paused || (store.state.phase == .finished && !dialDraft) {
                     Text(phaseLabel).font(.footnote).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 4) {
                         Image(systemName: store.remindersEnabled ? "bell" : "clock")
-                        Text((store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds))).formatted(date: .omitted, time: .shortened) + " 结束")
+                        Text(L("结束时间 %@", (store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds))).formatted(date: .omitted, time: .shortened)))
                     }.font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -254,7 +254,7 @@ struct FocusView: View {
                 if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }
             }
         }
-        .accessibilityAction(named: Text("使用设备认证")) {
+        .accessibilityAction(named: Text(L("使用设备认证"))) {
             Task {
                 if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }
             }
@@ -263,7 +263,7 @@ struct FocusView: View {
 
     private var durationField: some View {
         HStack(spacing: 8) {
-            TextField("分钟", text: $durationInput)
+            TextField(L("分钟"), text: $durationInput)
                 .multilineTextAlignment(.trailing)
                 .keyboardType(.numberPad)
                 .textInputAutocapitalization(.never)
@@ -277,7 +277,7 @@ struct FocusView: View {
                 }
                 .onSubmit { submitInput(start: false) }
                 .accessibilityIdentifier("timer-duration")
-            Text("分钟").lineLimit(1).minimumScaleFactor(0.7)
+            Text(L("分钟")).lineLimit(1).minimumScaleFactor(0.7)
         }
         .font(.body.weight(.semibold)).foregroundStyle(Sky.blue)
         .contentShape(Rectangle())
@@ -289,7 +289,7 @@ struct FocusView: View {
     private var primaryControls: some View {
         if isEditable {
             Button { submitInput(start: true) } label: {
-                Label(store.state.phase == .finished ? "再次计时" : "开始计时", systemImage: "play.fill")
+                Label(store.state.phase == .finished ? L("再次计时") : L("开始计时"), systemImage: "play.fill")
             }
             .buttonStyle(SkyAction())
             .accessibilityIdentifier("timer-start")
@@ -297,17 +297,17 @@ struct FocusView: View {
             adaptiveButtonLayout {
                 Button {
                     performTimerAction(store.endEarly, feedback: .stop)
-                } label: { Label("结束", systemImage: "stop.fill") }
+                } label: { Label(L("结束"), systemImage: "stop.fill") }
                     .buttonStyle(SkyAction(primary: false))
                 if store.state.phase == .running {
                     Button {
                         performTimerAction(store.pause, feedback: .pause)
-                    } label: { Label("暂停", systemImage: "pause.fill") }
+                    } label: { Label(L("暂停"), systemImage: "pause.fill") }
                         .buttonStyle(SkyAction())
                 } else {
                     Button {
                         performTimerAction(store.resume, feedback: .start)
-                    } label: { Label("继续", systemImage: "play.fill") }
+                    } label: { Label(L("继续"), systemImage: "play.fill") }
                         .buttonStyle(SkyAction())
                 }
             }
@@ -325,7 +325,7 @@ struct FocusView: View {
                     confirmedMinutes = minutes
                     durationInput = String(minutes)
                 } label: {
-                    Text("\(minutes) 分钟").font(.subheadline.weight(chosen ? .semibold : .regular))
+                    Text(L("%@ 分钟", String(describing: minutes))).font(.subheadline.weight(chosen ? .semibold : .regular))
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .foregroundStyle(chosen ? Sky.blue : Color.primary)
@@ -345,10 +345,10 @@ struct FocusView: View {
 
     private var phaseLabel: String {
         switch store.state.phase {
-        case .idle: return "准备开始"
-        case .running: return "计时中"
-        case .paused: return "已暂停"
-        case .finished: return "本次已完成"
+        case .idle: return L("准备开始")
+        case .running: return L("计时中")
+        case .paused: return L("已暂停")
+        case .finished: return L("本次已完成")
         }
     }
 

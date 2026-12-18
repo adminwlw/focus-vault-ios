@@ -64,8 +64,8 @@ struct VaultVideoSoundButton: View {
                 .frame(minWidth: 32, minHeight: 36)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(audio.sound == .muted ? "开启声音" : "关闭声音")
-        .accessibilityValue(audio.sound == .silentOutput ? "系统音量为零" : "")
+        .accessibilityLabel(audio.sound == .muted ? L("开启声音") : L("关闭声音"))
+        .accessibilityValue(audio.sound == .silentOutput ? L("系统音量为零") : "")
         .accessibilityIdentifier("video-mute")
     }
 }

@@ -58,21 +58,21 @@ struct VaultImportFlow: View {
                     }
                 }.frame(maxWidth: 520).padding(21).frame(maxWidth: .infinity)
             }
-            .navigationTitle(stage == .finished ? "导入结果" : "存入私人空间")
+            .navigationTitle(stage == .finished ? L("导入结果") : L("存入私人空间"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if stage == .review {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(L("取消")) { dismiss() } }
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 6) {
                     if stage == .review {
-                        Button("存入私人空间") { start() }
+                        Button(L("存入私人空间")) { start() }
                             .buttonStyle(SkyAction()).padding(.horizontal, 22)
                             .accessibilityIdentifier("import-save")
                     } else if stage == .finished {
-                        Button("完成") { dismiss() }
+                        Button(L("完成")) { dismiss() }
                             .buttonStyle(SkyAction())
                             .frame(maxWidth: 480)
                             .padding(.horizontal, 22).padding(.top, 10)
@@ -92,12 +92,12 @@ struct VaultImportFlow: View {
                             VaultGridCell(item: item).frame(width: 56, height: 56)
                             VStack(alignment: .leading) {
                                 Text(item.title).lineLimit(1)
-                                Text(item.albumName ?? "全部项目").font(.caption).foregroundStyle(.secondary)
+                                Text(item.albumName ?? L("全部项目")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    .navigationTitle("已存在的项目")
-                    .toolbar { Button("完成") { showDuplicates = false } }
+                    .navigationTitle(L("已存在的项目"))
+                    .toolbar { Button(L("完成")) { showDuplicates = false } }
                     .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
                 }
             }
@@ -126,9 +126,9 @@ struct VaultImportFlow: View {
             VStack(spacing: 12) {
                 Button { choosingAlbum.toggle() } label: {
                     HStack {
-                        Label("存入相册", systemImage: "folder").foregroundStyle(.primary)
+                        Label(L("存入相册"), systemImage: "folder").foregroundStyle(.primary)
                         Spacer()
-                        Text(album ?? "全部项目").lineLimit(1)
+                        Text(album ?? L("全部项目")).lineLimit(1)
                         Image(systemName: choosingAlbum ? "chevron.up" : "chevron.down").font(.caption)
                     }.frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -140,7 +140,7 @@ struct VaultImportFlow: View {
                         choosingAlbum = false
                     } label: {
                         HStack {
-                            Label("全部项目", systemImage: "square.grid.2x2")
+                            Label(L("全部项目"), systemImage: "square.grid.2x2")
                             Spacer()
                             if album == nil { Image(systemName: "checkmark") }
                         }.frame(minHeight: 44)
@@ -154,14 +154,14 @@ struct VaultImportFlow: View {
                 }
                 if batch.fromPhotos {
                     Divider()
-                    Toggle(isOn: $removeOriginals) { Label("删除原件并完成", systemImage: "trash") }
+                    Toggle(isOn: $removeOriginals) { Label(L("删除原件并完成"), systemImage: "trash") }
                         .tint(Sky.blue).accessibilityIdentifier("delete-originals-toggle")
                 }
             }
             .padding(17).background(Sky.soft, in: RoundedRectangle(cornerRadius: 19))
-            Text(!batch.fromPhotos ? "来源文件将保留。" : removeOriginals
-                 ? "加密校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。"
-                 : "仅保存加密副本，系统「照片」中的原件会保留。")
+            Text(!batch.fromPhotos ? L("来源文件将保留。") : removeOriginals
+                 ? L("加密校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。")
+                 : L("仅保存加密副本，系统「照片」中的原件会保留。"))
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -186,16 +186,16 @@ struct VaultImportFlow: View {
                           kCGImageSourceThumbnailMaxPixelSize: 225
                       ] as CFDictionary),
                       let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.8)
-                else { throw ValidationError("无法生成预览。") }
+                else { throw ValidationError(L("无法生成预览。")) }
                 return jpeg
             }
             if let bytes, !Task.isCancelled, stage == .review { pickedThumbnails[index] = UIImage(data: bytes) }
         }
     }
 
-    private var reviewHeading: some View { Text("已选 \(batch.count) 项").font(.title2.bold()) }
+    private var reviewHeading: some View { Text(L("已选 %@ 项", String(describing: batch.count))).font(.title2.bold()) }
     private var reviewCount: some View {
-        Text("\(batch.count - batch.videos) 张照片 · \(batch.videos) 个视频").font(.subheadline).foregroundStyle(.secondary)
+        Text(L("%@ 张照片 · %@ 个视频", String(describing: batch.count - batch.videos), String(describing: batch.videos))).font(.subheadline).foregroundStyle(.secondary)
     }
 
     private var progress: some View {
@@ -203,22 +203,22 @@ struct VaultImportFlow: View {
             let done = store.importProgress?.completed ?? fileProgress
             Image(systemName: "lock.rectangle.stack.fill").font(.system(size: 72, weight: .light))
                 .foregroundStyle(Sky.blue).padding(.top, 60)
-            Text(stage == .deleting ? "正在核对系统原件" : "正在加密保存").font(.title2.bold())
-            Label(album ?? "全部项目", systemImage: "folder").foregroundStyle(.secondary)
+            Text(stage == .deleting ? L("正在核对系统原件") : L("正在加密保存")).font(.title2.bold())
+            Label(album ?? L("全部项目"), systemImage: "folder").foregroundStyle(.secondary)
             if stage == .saving {
                 ProgressView(value: Double(done), total: Double(max(1, store.importProgress?.total ?? batch.count))) {
-                    Text("已处理 \(done) / \(store.importProgress?.total ?? batch.count) 项")
+                    Text(L("已处理 %@ / %@ 项", String(describing: done), String(describing: store.importProgress?.total ?? batch.count)))
                 }.font(.subheadline.monospacedDigit())
                 if removeOriginals && batch.fromPhotos {
-                    Label("校验完成后才会请求删除原件", systemImage: "checkmark.shield").font(.footnote)
+                    Label(L("校验完成后才会请求删除原件"), systemImage: "checkmark.shield").font(.footnote)
                 }
-                Button(cancelRequested ? "正在取消…" : "取消导入") {
+                Button(cancelRequested ? L("正在取消…") : L("取消导入")) {
                     cancelRequested = true
                     store.cancelImport()
                 }.disabled(cancelRequested)
             } else {
                 ProgressView()
-                Text("等待系统确认，请保持应用在前台。").font(.footnote).foregroundStyle(.secondary)
+                Text(L("等待系统确认，请保持应用在前台。")).font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -233,58 +233,58 @@ struct VaultImportFlow: View {
                 ImportFan(items: Array(saved.prefix(3)), success: warning == nil && result.failures.isEmpty)
                 VaultCounts(items: saved)
             }
-            Text("\(saved.count) 项已存入私人空间").font(.title2.bold()).multilineTextAlignment(.center)
+            Text(L("%@ 项已存入私人空间", String(describing: saved.count))).font(.title2.bold()).multilineTextAlignment(.center)
             if !saved.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    Label("加密副本已校验", systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
+                    Label(L("加密副本已校验"), systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
                     Divider()
                     if deleted > 0 {
-                        Text("删除后请到已删除里面删除。").font(.headline)
+                        Text(L("删除后请到已删除里面删除。")).font(.headline)
                             .accessibilityIdentifier("recently-deleted-reminder")
-                        Text("系统「照片」  ›  最近删除").font(.subheadline).foregroundStyle(.secondary)
+                        Text(L("系统「照片」  ›  最近删除")).font(.subheadline).foregroundStyle(.secondary)
                     } else if kept {
-                        Text("已选择保留系统原件").font(.headline)
+                        Text(L("已选择保留系统原件")).font(.headline)
                     } else if !batch.fromPhotos {
-                        Text("来源文件已保留。")
+                        Text(L("来源文件已保留。"))
                     } else {
-                        Text("系统原件未确认删除").font(.headline)
+                        Text(L("系统原件未确认删除")).font(.headline)
                     }
                 }.padding(19).background(Sky.blue.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
             }
             if deleted > 0 {
-                Label("已删除 \(deleted) 项系统原件", systemImage: "checkmark.circle")
+                Label(L("已删除 %@ 项系统原件", String(describing: deleted)), systemImage: "checkmark.circle")
                     .font(.headline).foregroundStyle(Sky.blue)
             }
             if let warning { Text(warning).foregroundStyle(.orange).font(.callout) }
-            if result.cancelled { Text("导入已取消，未自动删除原件。") }
+            if result.cancelled { Text(L("导入已取消，未自动删除原件。")) }
             if !result.duplicateIDs.isEmpty {
-                Button("已存在 \(result.duplicateIDs.count) 项，查看原分类") { showDuplicates = true }
-                Text("重复项目保留原相册和备注，不删除对应的系统原件。")
+                Button(L("已存在 %@ 项，查看原分类", String(describing: result.duplicateIDs.count))) { showDuplicates = true }
+                Text(L("重复项目保留原相册和备注，不删除对应的系统原件。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !result.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("\(result.failures.count) 项未存入").font(.headline)
+                    Text(L("%@ 项未存入", String(describing: result.failures.count))).font(.headline)
                     ForEach(result.failures.indices, id: \.self) { i in Text(result.failures[i]).font(.footnote) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding().background(Sky.soft, in: RoundedRectangle(cornerRadius: 16))
             }
             if canRetry {
-                Button("重试未完成的项目") { start(retry: true) }
+                Button(L("重试未完成的项目")) { start(retry: true) }
                     .buttonStyle(SkyAction()).accessibilityIdentifier("import-retry")
             }
             if batch.fromPhotos && !kept {
                 if !targets.isEmpty {
-                    Button("请求删除 \(targets.count) 项已存入的原件") { working = Task { await requestRemoval() } }
+                    Button(L("请求删除 %@ 项已存入的原件", String(describing: targets.count))) { working = Task { await requestRemoval() } }
                         .buttonStyle(SkyAction(primary: false))
-                    Button("保留剩余原件") { retain() }
+                    Button(L("保留剩余原件")) { retain() }
                 }
                 if saved.count > deleted + targets.count {
-                    Text("部分项目缺少可核对的原件标识，请在系统「照片」中手动检查。")
+                    Text(L("部分项目缺少可核对的原件标识，请在系统「照片」中手动检查。"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if !saved.isEmpty {
-                Label(album ?? "全部项目", systemImage: "folder")
+                Label(album ?? L("全部项目"), systemImage: "folder")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
@@ -335,13 +335,13 @@ struct VaultImportFlow: View {
             let count = try await store.deleteOriginals(for: ids)
             deleted += count
             if count < ids.count {
-                warning = "部分系统原件无法完整核对，已跳过。这可能包括实况照片或编辑过的项目。"
+                warning = L("部分系统原件无法完整核对，已跳过。这可能包括实况照片或编辑过的项目。")
             }
         } catch {
             let ns = error as NSError
             if (ns.domain == PHPhotosErrorDomain && ns.code == PHPhotosError.Code.userCancelled.rawValue) ||
                 (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) {
-                warning = "已取消删除原件。加密副本已保留。"
+                warning = L("已取消删除原件。加密副本已保留。")
             } else { warning = error.localizedDescription }
         }
         stage = .finished

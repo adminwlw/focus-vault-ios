@@ -108,18 +108,18 @@ private struct TimerFinishedView: View {
             Text("00:00")
                 .font(.system(size: 78, weight: .thin, design: .rounded))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.45)
-            Text("计时结束").font(.title2.weight(.semibold))
+            Text(L("计时结束")).font(.title2.weight(.semibold))
             Spacer(minLength: 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
                 Button { FocusTimerStore.shared.stopAlert() } label: {
-                    Label("停止", systemImage: "stop.fill")
+                    Label(L("停止"), systemImage: "stop.fill")
                 }
                 .buttonStyle(SkyAction())
                 .accessibilityIdentifier("timer-alert-stop")
-                Button("5 分钟后提醒") { FocusTimerStore.shared.snoozeAlert() }
+                Button(L("5 分钟后提醒")) { FocusTimerStore.shared.snoozeAlert() }
                     .buttonStyle(SkyAction(primary: false))
                     .accessibilityIdentifier("timer-alert-snooze")
             }

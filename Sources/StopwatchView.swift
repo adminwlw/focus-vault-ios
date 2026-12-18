@@ -74,7 +74,7 @@ struct StopwatchView: View {
             .frame(maxWidth: compact ? 900 : 560)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Sky.wash.ignoresSafeArea())
-            .navigationTitle("秒表")
+            .navigationTitle(L("秒表"))
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -104,7 +104,7 @@ struct StopwatchView: View {
             let layout = typeSize.isAccessibilitySize && !compact
                 ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
             layout {
-                Button(store.state.startedAt == nil ? "复位" : "计次") {
+                Button(store.state.startedAt == nil ? L("复位") : L("计次")) {
                     if store.state.startedAt == nil {
                         store.reset()
                         TimerHaptics.play(.stop)
@@ -116,7 +116,7 @@ struct StopwatchView: View {
                 .buttonStyle(SkyAction(primary: false))
                 .disabled(store.state.startedAt == nil && store.state.accumulated == 0)
                 .accessibilityIdentifier("stopwatch-lap-reset")
-                Button(store.state.startedAt == nil ? "开始" : "暂停") {
+                Button(store.state.startedAt == nil ? L("开始") : L("暂停")) {
                     if store.state.startedAt == nil {
                         store.start()
                         TimerHaptics.play(.start)
@@ -139,7 +139,7 @@ struct StopwatchView: View {
             LazyVStack(spacing: 0) {
                 ForEach(store.state.laps.indices.reversed(), id: \.self) { index in
                     HStack {
-                        Text("第 \(index + 1) 次")
+                        Text(L("第 %@ 次", String(describing: index + 1)))
                         Spacer()
                         Text(formatted(store.state.laps[index] - (index > 0 ? store.state.laps[index - 1] : 0)))
                             .monospacedDigit()

@@ -27,8 +27,8 @@ final class TimerAlerts {
     init() {
         id = UserDefaults.standard.string(forKey: key).flatMap(UUID.init(uuidString:))
         center.delegate = TimerNotificationDelegate.shared
-        let stop = UNNotificationAction(identifier: "stop", title: "停止")
-        let later = UNNotificationAction(identifier: "snooze", title: "5 分钟后提醒")
+        let stop = UNNotificationAction(identifier: "stop", title: L("停止"))
+        let later = UNNotificationAction(identifier: "snooze", title: L("5 分钟后提醒"))
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "timer-complete", actions: [stop, later],
                                    intentIdentifiers: [], options: [])
@@ -116,7 +116,7 @@ final class TimerAlerts {
             return
         }
         let content = UNMutableNotificationContent()
-        content.title = "计时结束"
+        content.title = L("计时结束")
         content.categoryIdentifier = "timer-complete"
         if options.sound { content.sound = UNNotificationSound(named: .init(rawValue: "TimerAlert.wav")) }
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, deadline.timeIntervalSinceNow),

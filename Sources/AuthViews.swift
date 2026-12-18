@@ -35,16 +35,16 @@ struct VaultSetupView: View {
                             .frame(width: 62, height: 62).background(Sky.paper, in: Circle())
                             .shadow(color: Sky.blue.opacity(0.13), radius: 12, y: 6)
                         if mode == .reinstalled {
-                            Text("本机没有原相册数据，请设置新密码。")
+                            Text(L("本机没有原相册数据，请设置新密码。"))
                                 .font(.headline).multilineTextAlignment(.center)
                                 .accessibilityIdentifier("reinstall-notice")
                         }
-                        Text("设置至少 4 位数字密码，建议使用 8 位以上。")
+                        Text(L("设置至少 4 位数字密码，建议使用 8 位以上。"))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
                 }.listRowBackground(Color.clear)
                 Section {
-                    SecureField("设置口令", text: $passcode)
+                    SecureField(L("设置口令"), text: $passcode)
                         .keyboardType(.numberPad)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -52,7 +52,7 @@ struct VaultSetupView: View {
                         .focused($focusedField, equals: .passcode)
                         .onSubmit { focusedField = .confirmation }
                         .accessibilityIdentifier("setup-passcode")
-                    SecureField("再次输入", text: $confirmation)
+                    SecureField(L("再次输入"), text: $confirmation)
                         .keyboardType(.numberPad)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -60,7 +60,7 @@ struct VaultSetupView: View {
                         .focused($focusedField, equals: .confirmation)
                         .onSubmit { focusedField = .hint }
                         .accessibilityIdentifier("setup-confirmation")
-                    TextField("提示词（可选）", text: $hint)
+                    TextField(L("提示词（可选）"), text: $hint)
                         .submitLabel(.done)
                         .focused($focusedField, equals: .hint)
                         .onSubmit {
@@ -69,49 +69,49 @@ struct VaultSetupView: View {
                         }
 
                     if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
-                        validationLabel("口令至少需要 4 位数字。")
+                        validationLabel(L("口令至少需要 4 位数字。"))
                     } else if !confirmation.isEmpty && confirmation != passcode {
-                        validationLabel("两次输入的口令不一致。")
+                        validationLabel(L("两次输入的口令不一致。"))
                     } else if !passcode.isEmpty
                                 && !trimmedHint.isEmpty
                                 && trimmedHint.localizedCaseInsensitiveContains(passcode) {
-                        validationLabel("提示词不能包含完整口令。")
+                        validationLabel(L("提示词不能包含完整口令。"))
                     }
                 } header: {
-                    Text("设置密码")
+                    Text(L("设置密码"))
                 } footer: {
-                    Text("密码无法找回。卸载 App 或设备损坏后，私人媒体可能永久丢失。")
+                    Text(L("密码无法找回。卸载 App 或设备损坏后，私人媒体可能永久丢失。"))
                 }
 
                 Section {
-                    Label("媒体会加密保存在 App 内", systemImage: "lock.shield")
-                    Label("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭", systemImage: "photo.on.rectangle")
-                    Label("卸载 App 会删除私人媒体，请先自行导出需要保留的项目", systemImage: "exclamationmark.triangle")
-                    Label("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。", systemImage: "timer")
+                    Label(L("媒体会加密保存在 App 内"), systemImage: "lock.shield")
+                    Label(L("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭"), systemImage: "photo.on.rectangle")
+                    Label(L("卸载 App 会删除私人媒体，请先自行导出需要保留的项目"), systemImage: "exclamationmark.triangle")
+                    Label(L("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。"), systemImage: "timer")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Sky.wash.ignoresSafeArea())
-            .navigationTitle("设置私人空间")
+            .navigationTitle(L("设置私人空间"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("创建") { create() }
+                    Button(L("创建")) { create() }
                         .disabled(!canCreate)
                         .accessibilityIdentifier("setup-create")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完成") { focusedField = nil }
+                    Button(L("完成")) { focusedField = nil }
                 }
             }
-            .alert("无法创建", isPresented: Binding(
+            .alert(L("无法创建"), isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("好", role: .cancel) { errorMessage = nil }
+                Button(L("好"), role: .cancel) { errorMessage = nil }
             } message: {
-                Text(errorMessage ?? "未知错误")
+                Text(errorMessage ?? L("未知错误"))
             }
         }
     }

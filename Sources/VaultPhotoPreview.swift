@@ -71,7 +71,7 @@ struct ZoomableImage: UIViewRepresentable {
             maximumZoomScale = 5
             photo.contentMode = .scaleAspectFit
             photo.isAccessibilityElement = true
-            photo.accessibilityLabel = "私人照片"
+            photo.accessibilityLabel = L("私人照片")
             photo.accessibilityIdentifier = "preview-photo-content"
             addSubview(photo)
 

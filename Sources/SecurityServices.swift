@@ -12,11 +12,11 @@ enum AppSecurityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .keychain(let status):
-            return "系统钥匙串操作失败（\(status)）。"
+            return L("系统钥匙串操作失败（%@）。", String(describing: status))
         case .invalidCiphertext:
-            return "加密数据已损坏或无法读取。"
+            return L("加密数据已损坏或无法读取。")
         case .keyDerivationFailed:
-            return "密钥生成失败。"
+            return L("密钥生成失败。")
         }
     }
 }
@@ -171,7 +171,7 @@ final class VaultAuthStore: ObservableObject {
 
     func launchMode() throws -> VaultLaunchMode {
         guard protectedDataAvailable() else {
-            throw ValidationError("请先解锁 iPhone，再重试。")
+            throw ValidationError(L("请先解锁 iPhone，再重试。"))
         }
         let local = try VaultLocalState.inspect(vaultURL)
         // 0.4.0 and earlier always wrote a hint (including the empty string) at setup.
@@ -185,20 +185,20 @@ final class VaultAuthStore: ObservableObject {
               let record = try? JSONDecoder().decode(AuthRecord.self, from: auth),
               !record.salt.isEmpty, record.digest.count == 32,
               (record.iterations ?? 1) > 0 else {
-            throw ValidationError("无法核对原有密码或密钥。请保留当前安装，确认签名及钥匙串权限后重试。")
+            throw ValidationError(L("无法核对原有密码或密钥。请保留当前安装，确认签名及钥匙串权限后重试。"))
         }
         return configured ? .existing : .reinstalled
     }
 
     func setBiometricsEnabled(_ enabled: Bool) async throws {
-        guard isUnlocked, !biometricBusy else { throw ValidationError("请先解锁私人空间。") }
+        guard isUnlocked, !biometricBusy else { throw ValidationError(L("请先解锁私人空间。")) }
         let session = authenticationSession
         if enabled {
             let key = try vaultKey()
             try await BiometricVaultKey.enable(key)
             guard session == authenticationSession, isUnlocked else {
                 try? BiometricVaultKey.disable()
-                throw ValidationError("私人空间已锁定，请重新解锁后开启。")
+                throw ValidationError(L("私人空间已锁定，请重新解锁后开启。"))
             }
         } else {
             try BiometricVaultKey.disable()
@@ -234,15 +234,15 @@ final class VaultAuthStore: ObservableObject {
     }
 
     func create(passcode: String, confirmation: String, hint: String, mode: VaultLaunchMode = .firstUse) throws {
-        guard mode != .existing else { throw ValidationError("私人空间已存在，请使用原口令解锁。") }
+        guard mode != .existing else { throw ValidationError(L("私人空间已存在，请使用原口令解锁。")) }
         guard passcode == confirmation else {
-            throw ValidationError("两次输入的口令不一致。")
+            throw ValidationError(L("两次输入的口令不一致。"))
         }
         guard Self.isValidPasscode(passcode) else {
-            throw ValidationError("口令至少需要 4 位数字。")
+            throw ValidationError(L("口令至少需要 4 位数字。"))
         }
         guard !hint.isEmpty ? !hint.localizedCaseInsensitiveContains(passcode) : true else {
-            throw ValidationError("提示词不能包含完整口令。")
+            throw ValidationError(L("提示词不能包含完整口令。"))
         }
 
         let salt = try CryptoBox.randomData(count: 16)
@@ -256,7 +256,7 @@ final class VaultAuthStore: ObservableObject {
         let freshKey = try CryptoBox.randomData(count: 32)
         // Recheck local evidence and Keychain availability when the user submits.
         guard try launchMode() == mode else {
-            throw ValidationError("本机数据状态已变化。请重新打开 App，原密码和密钥已保留。")
+            throw ValidationError(L("本机数据状态已变化。请重新打开 App，原密码和密钥已保留。"))
         }
         let priorKey = try SecureStore.get(account: keyAccount)
         try SecureStore.set(freshKey, account: keyAccount)
@@ -314,7 +314,7 @@ final class VaultAuthStore: ObservableObject {
                 let delay = min(pow(2.0, Double(min(failedAttempts - 5, 5))), 30)
                 nextAllowedAttempt = Date().addingTimeInterval(delay)
             }
-            if !quietly { lastError = "口令不正确。" }
+            if !quietly { lastError = L("口令不正确。") }
             return .mismatch
         } catch {
             if !quietly { lastError = error.localizedDescription }
@@ -323,12 +323,12 @@ final class VaultAuthStore: ObservableObject {
     }
 
     func changePasscode(current: String, new: String, confirmation: String, hint: String) throws {
-        guard verify(current) else { throw ValidationError("当前口令不正确。") }
+        guard verify(current) else { throw ValidationError(L("当前口令不正确。")) }
         guard new == confirmation, Self.isValidPasscode(new) else {
-            throw ValidationError("新口令至少需要 4 位数字，并且两次输入必须一致。")
+            throw ValidationError(L("新口令至少需要 4 位数字，并且两次输入必须一致。"))
         }
         guard hint.isEmpty || !hint.localizedCaseInsensitiveContains(new) else {
-            throw ValidationError("提示词不能包含完整口令。")
+            throw ValidationError(L("提示词不能包含完整口令。"))
         }
         let salt = try CryptoBox.randomData(count: 16)
         let iterations = 210_000
@@ -362,7 +362,7 @@ final class VaultAuthStore: ObservableObject {
     func vaultKey() throws -> Data {
         if isUnlocked, let biometricKey { return biometricKey }
         guard isUnlocked, let key = try SecureStore.get(account: keyAccount) else {
-            throw ValidationError("私人空间尚未解锁。")
+            throw ValidationError(L("私人空间尚未解锁。"))
         }
         return key
     }

@@ -6,22 +6,22 @@ enum VaultExportDestination: Equatable { case photos, share }
 extension View {
     func vaultExportMenu(isPresented: Binding<Bool>, count: Int,
                          destination: Binding<VaultExportDestination?>) -> some View {
-        confirmationDialog("导出 \(count) 项", isPresented: isPresented, titleVisibility: .visible) {
-            Button("保存到系统相册") { destination.wrappedValue = .photos }
-            Button("其他分享方式") { destination.wrappedValue = .share }
-            Button("取消", role: .cancel) {}
+        confirmationDialog(L("导出 %@ 项", String(describing: count)), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L("保存到系统相册")) { destination.wrappedValue = .photos }
+            Button(L("其他分享方式")) { destination.wrappedValue = .share }
+            Button(L("取消"), role: .cancel) {}
         } message: {
-            Text("副本会在系统「照片」中可见，私人空间仍保留原件。")
+            Text(L("副本会在系统「照片」中可见，私人空间仍保留原件。"))
         }
     }
 
     func vaultTrashMenu(isPresented: Binding<Bool>, count: Int? = nil,
                         onConfirm: @escaping () -> Void) -> some View {
-        confirmationDialog("移到最近删除？", isPresented: isPresented, titleVisibility: .visible) {
-            Button(count.map { "移动 \($0) 个项目" } ?? "移到最近删除", role: .destructive, action: onConfirm)
-            Button("取消", role: .cancel) {}
+        confirmationDialog(L("移到最近删除？"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(count.map { L("移动 %@ 个项目", String(describing: $0)) } ?? L("移到最近删除"), role: .destructive, action: onConfirm)
+            Button(L("取消"), role: .cancel) {}
         } message: {
-            Text("项目将在 30 天后自动永久删除。")
+            Text(L("项目将在 30 天后自动永久删除。"))
         }
     }
 }

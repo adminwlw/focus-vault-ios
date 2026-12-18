@@ -90,11 +90,11 @@ struct VaultView: View {
             .onChange(of: searchText) { _ in finishSelection() }
             .onChange(of: dateScope) { _ in finishSelection() }
             .onChange(of: selectedDay) { _ in finishSelection() }
-            .alert("新建相册", isPresented: $showNewAlbum) {
-                TextField("相册名称", text: $newAlbumName)
+            .alert(L("新建相册"), isPresented: $showNewAlbum) {
+                TextField(L("相册名称"), text: $newAlbumName)
                     .accessibilityIdentifier("album-name")
-                Button("取消", role: .cancel) { newAlbumName = "" }
-                Button(showAlbums ? "保存" : "创建") {
+                Button(L("取消"), role: .cancel) { newAlbumName = "" }
+                Button(showAlbums ? L("保存") : L("创建")) {
                     tryAction {
                         let album = try store.createAlbum(newAlbumName, moving: movingIDs)
                         newAlbumName = ""
@@ -104,10 +104,10 @@ struct VaultView: View {
                 }
                 .disabled(newAlbumName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .alert("操作失败", isPresented: errorAlertBinding) {
-                Button("好", role: .cancel) { store.errorMessage = nil }
+            .alert(L("操作失败"), isPresented: errorAlertBinding) {
+                Button(L("好"), role: .cancel) { store.errorMessage = nil }
             } message: {
-                Text(store.errorMessage ?? "未知错误")
+                Text(store.errorMessage ?? L("未知错误"))
             }
             .modifier(VaultSharePresenter(destination: $batchDestination, files: $batchShare,
                                           ids: selectedIDs, onLock: onLock, onPrepared: finishSelection))
@@ -146,14 +146,14 @@ struct VaultView: View {
             .sheet(isPresented: $showDatePicker) {
                 NavigationStack {
                     ScrollView {
-                        DatePicker("定位日期", selection: $dateInput, displayedComponents: .date)
+                        DatePicker(L("定位日期"), selection: $dateInput, displayedComponents: .date)
                             .datePickerStyle(.graphical).padding()
                     }
-                        .navigationTitle("按日期查找")
+                        .navigationTitle(L("按日期查找"))
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("取消") { showDatePicker = false } }
+                            ToolbarItem(placement: .cancellationAction) { Button(L("取消")) { showDatePicker = false } }
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("查看当天") { selectedDay = dateInput; dateScope = .all; showDatePicker = false }
+                                Button(L("查看当天")) { selectedDay = dateInput; dateScope = .all; showDatePicker = false }
                             }
                         }
                         .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
@@ -194,16 +194,16 @@ struct VaultView: View {
     private var sourceSheet: some View {
         NavigationStack {
             List {
-                sourceRow(.photos, "从照片选择", "选择照片和视频", "photo")
+                sourceRow(.photos, L("从照片选择"), L("选择照片和视频"), "photo")
                     .accessibilityIdentifier("source-photos")
-                sourceRow(.camera, "拍摄", "直接保存到私人空间", "camera")
+                sourceRow(.camera, L("拍摄"), L("直接保存到私人空间"), "camera")
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                sourceRow(.files, "从文件选择", "保留来源文件", "doc")
-                sourceRow(.album, "新建相册", "为照片和视频分组", "folder.badge.plus")
+                sourceRow(.files, L("从文件选择"), L("保留来源文件"), "doc")
+                sourceRow(.album, L("新建相册"), L("为照片和视频分组"), "folder.badge.plus")
             }
             .listStyle(.plain)
-            .navigationTitle("添加项目").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showSource = false } } }
+            .navigationTitle(L("添加项目")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("取消")) { showSource = false } } }
             .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
         }
     }
@@ -234,7 +234,7 @@ struct VaultView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if moving && store.activeItems.contains(where: { movingIDs.contains($0.id) && $0.albumName != nil }) {
-                    Button("移出当前相册") { chooseAlbum(nil) }
+                    Button(L("移出当前相册")) { chooseAlbum(nil) }
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
                 }
@@ -284,7 +284,7 @@ struct VaultView: View {
                 else if showAlbums { openAlbum(nil) }
                 else { onLock() }
             }
-            .navigationTitle(moving ? "移动到相册" : (selectedAlbum ?? "私人空间"))
+            .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? L("私人空间")))
             .navigationBarTitleDisplayMode(selectedAlbum == nil && !moving ? .large : .inline)
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
@@ -296,16 +296,16 @@ struct VaultView: View {
                     ZStack {
                         Color.black.opacity(0.18).ignoresSafeArea()
                         VStack(spacing: 16) {
-                            ProgressView("正在安全导入…")
+                            ProgressView(L("正在安全导入…"))
                             if let progress = store.importProgress {
-                                Text("已处理 \(progress.completed) / \(progress.total) 项").font(.subheadline.monospacedDigit())
+                                Text(L("已处理 %@ / %@ 项", String(describing: progress.completed), String(describing: progress.total))).font(.subheadline.monospacedDigit())
                                 Text(progress.currentName).font(.caption).lineLimit(2)
                             }
-                            Button(store.importProgress?.cancelling == true ? "正在取消…" : "取消") {
+                            Button(store.importProgress?.cancelling == true ? L("正在取消…") : L("取消")) {
                                 store.cancelImport()
                             }
                             .disabled(store.importProgress?.cancelling == true)
-                            Button("锁定退出", action: onLock)
+                            Button(L("锁定退出"), action: onLock)
                         }
                             .padding(20)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -340,37 +340,37 @@ struct VaultView: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(showAlbums ? "搜索相册" : "搜索名称、备注或日期", text: $searchText)
+                TextField(showAlbums ? L("搜索相册") : L("搜索名称、备注或日期"), text: $searchText)
                     .focused($searching)
                     .submitLabel(.search).onSubmit { searching = false }
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("vault-search")
                 if !searchText.isEmpty {
                     Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("清空搜索")
+                        .accessibilityLabel(L("清空搜索"))
                 }
             }
             .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 42)
             .background(Sky.soft, in: RoundedRectangle(cornerRadius: 14))
             if searching {
-                Button("取消") { searching = false; searchText = "" }
+                Button(L("取消")) { searching = false; searchText = "" }
             } else if !showAlbums {
                 Menu {
-                    Picker("排序", selection: $sortOrder) {
-                        ForEach(VaultSortOrder.allCases) { order in Text(order.rawValue).tag(order) }
+                    Picker(L("排序"), selection: $sortOrder) {
+                        ForEach(VaultSortOrder.allCases) { order in Text(L(order.rawValue)).tag(order) }
                     }
                     dateMenuItems
                 } label: { SkySymbol(icon: "slider.horizontal.3") }
-                .accessibilityLabel("排序和筛选")
+                .accessibilityLabel(L("排序和筛选"))
             }
         }.padding(.horizontal, 19).padding(.bottom, 6)
     }
 
     @ViewBuilder private var dateMenuItems: some View {
         ForEach(VaultDateScope.allCases) { scope in
-            Button(scope.rawValue) { selectedDay = nil; dateScope = scope }
+            Button(L(scope.rawValue)) { selectedDay = nil; dateScope = scope }
         }
-        Button("选择日期…") { showDatePicker = true }
+        Button(L("选择日期…")) { showDatePicker = true }
     }
 
     private func tab(_ text: String, active: Bool, perform: @escaping () -> Void) -> some View {
@@ -392,13 +392,13 @@ struct VaultView: View {
     private var filterBar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                tab("全部", active: !showAlbums && mediaFilter == nil && !favoritesOnly && selectedAlbum == nil) {
+                tab(L("全部"), active: !showAlbums && mediaFilter == nil && !favoritesOnly && selectedAlbum == nil) {
                     openAlbum(nil)
                 }
-                tab("照片", active: mediaFilter == .photo) { filterMedia(.photo) }
-                tab("视频", active: mediaFilter == .video) { filterMedia(.video) }
-                tab("收藏", active: favoritesOnly) { filterMedia(nil) }
-                tab("相册", active: showAlbums || (selectedAlbum != nil && mediaFilter == nil && !favoritesOnly),
+                tab(L("照片"), active: mediaFilter == .photo) { filterMedia(.photo) }
+                tab(L("视频"), active: mediaFilter == .video) { filterMedia(.video) }
+                tab(L("收藏"), active: favoritesOnly) { filterMedia(nil) }
+                tab(L("相册"), active: showAlbums || (selectedAlbum != nil && mediaFilter == nil && !favoritesOnly),
                     perform: browseAlbums)
                     .accessibilityIdentifier("vault-albums")
             }.padding(.horizontal, 5).padding(.bottom, 2)
@@ -430,7 +430,7 @@ struct VaultView: View {
                 else { selectedIDs.formUnion(ids) }
             } label: {
                 HStack(spacing: 5) {
-                    Text(isSelecting ? (ids.isSubset(of: selectedIDs) ? "取消当天" : "全选当天") : "选择")
+                    Text(isSelecting ? (ids.isSubset(of: selectedIDs) ? L("取消当天") : L("全选当天")) : L("选择"))
                     Image(systemName: "checkmark.circle")
                 }
                 .font(.subheadline.weight(.medium))
@@ -464,7 +464,7 @@ struct VaultView: View {
                         if hasFilters { clearFilters() }
                         else { showSource = true }
                     } label: {
-                        Label(hasFilters ? "清除筛选" : "添加照片或视频", systemImage: hasFilters ? "xmark" : "plus")
+                        Label(hasFilters ? L("清除筛选") : L("添加照片或视频"), systemImage: hasFilters ? "xmark" : "plus")
                     }.buttonStyle(SkyAction()).padding(.top, 10)
                 }.frame(maxWidth: 470).padding(24).padding(.top, 20).frame(maxWidth: .infinity)
             } else {
@@ -533,18 +533,18 @@ struct VaultView: View {
         Button {
             tryAction { try store.toggleFavorite(item) }
         } label: {
-            Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "heart.slash" : "heart")
+            Label(item.isFavorite ? L("取消收藏") : L("收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
         }
         if item.albumName != nil {
-            Button { tryAction { try store.setCover(item) } } label: { Label("设为相册封面", systemImage: "photo") }
+            Button { tryAction { try store.setCover(item) } } label: { Label(L("设为相册封面"), systemImage: "photo") }
         }
         Button { searching = false; movingIDs = [item.id] } label: {
-            Label("移动到相册", systemImage: "folder")
+            Label(L("移动到相册"), systemImage: "folder")
         }
         Button(role: .destructive) {
             tryAction { try store.moveToTrash(item) }
         } label: {
-            Label("移到最近删除", systemImage: "trash")
+            Label(L("移到最近删除"), systemImage: "trash")
         }
     }
 
@@ -552,11 +552,11 @@ struct VaultView: View {
     private var vaultToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
             if moving {
-                Button("取消") { movingIDs.removeAll() }
+                Button(L("取消")) { movingIDs.removeAll() }
             } else if isSelecting {
-                Button("取消") { finishSelection() }
+                Button(L("取消")) { finishSelection() }
             } else if selectedAlbum != nil {
-                Button("相册", action: browseAlbums)
+                Button(L("相册"), action: browseAlbums)
             }
         }
         ToolbarItemGroup(placement: .navigationBarTrailing) {
@@ -566,17 +566,17 @@ struct VaultView: View {
                     newAlbumName = ""
                     showNewAlbum = true
                 } label: {
-                    Label("新建相册", systemImage: "folder.badge.plus").labelStyle(.titleAndIcon)
+                    Label(L("新建相册"), systemImage: "folder.badge.plus").labelStyle(.titleAndIcon)
                 }
                 .accessibilityIdentifier("albums-create")
             } else if isSelecting {
-                Button(selectedIDs.count == visibleItems.count ? "取消全选" : "全选") {
+                Button(selectedIDs.count == visibleItems.count ? L("取消全选") : L("全选")) {
                     selectedIDs = selectedIDs.count == visibleItems.count ? [] : Set(visibleItems.map(\.id))
                 }
             } else {
                 vaultMenu
                 Button { searching = false; showSource = true } label: { SkySymbol(icon: "plus", prominent: true) }
-                    .accessibilityIdentifier("vault-import").accessibilityLabel("添加项目")
+                    .accessibilityIdentifier("vault-import").accessibilityLabel(L("添加项目"))
                     .disabled(store.isBusy)
             }
         }
@@ -588,25 +588,25 @@ struct VaultView: View {
                 newAlbumName = ""
                 showNewAlbum = true
             } label: {
-                Label("新建相册", systemImage: "folder.badge.plus")
+                Label(L("新建相册"), systemImage: "folder.badge.plus")
             }
             Button {
                 showCamera = true
             } label: {
-                Label("拍照", systemImage: "camera")
+                Label(L("拍照"), systemImage: "camera")
             }
             .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
 
             Divider()
-            Menu("排序") {
+            Menu(L("排序")) {
                 ForEach(VaultSortOrder.allCases) { order in
                     Button {
                         sortOrder = order
                     } label: {
                         if sortOrder == order {
-                            Label(order.rawValue, systemImage: "checkmark")
+                            Label(L(order.rawValue), systemImage: "checkmark")
                         } else {
-                            Text(order.rawValue)
+                            Text(L(order.rawValue))
                         }
                     }
                 }
@@ -614,25 +614,25 @@ struct VaultView: View {
 
             Divider()
             Button(action: beginSelection) {
-                Label("选择项目", systemImage: "checkmark.circle")
+                Label(L("选择项目"), systemImage: "checkmark.circle")
             }
             .disabled(visibleItems.isEmpty)
             Button {
                 showTrash = true
             } label: {
-                Label("最近删除", systemImage: "trash")
+                Label(L("最近删除"), systemImage: "trash")
             }
             Button { showOriginals = true } label: {
-                Label("系统原件（\(store.pendingOriginalItems.count) 项待确认）", systemImage: "photo.badge.checkmark")
+                Label(L("系统原件（%@ 项待确认）", String(describing: store.pendingOriginalItems.count)), systemImage: "photo.badge.checkmark")
             }
             .accessibilityIdentifier("vault-originals")
             Button {
                 showManagement = true
             } label: {
-                Label("管理私人空间", systemImage: "gearshape")
+                Label(L("管理私人空间"), systemImage: "gearshape")
             }
         } label: {
-            Label("更多", systemImage: "ellipsis")
+            Label(L("更多"), systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
                 .font(.body.bold()).foregroundStyle(Color.primary)
                 .frame(width: 38, height: 38).background(Sky.soft, in: Circle())
@@ -649,15 +649,15 @@ struct VaultView: View {
     }
 
     private var emptyTitle: String {
-        if hasFilters { return "没有符合条件的项目" }
-        if favoritesOnly { return "还没有收藏" }
-        if let selectedAlbum { return "“\(selectedAlbum)”为空" }
-        return "存入第一张照片"
+        if hasFilters { return L("没有符合条件的项目") }
+        if favoritesOnly { return L("还没有收藏") }
+        if let selectedAlbum { return L("“%@”为空", String(describing: selectedAlbum)) }
+        return L("存入第一张照片")
     }
 
     private var emptyDescription: String {
-        if hasFilters { return "换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。" }
-        return "照片和视频会加密保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。"
+        if hasFilters { return L("换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。") }
+        return L("照片和视频会加密保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。")
     }
 
     private func tryAction(_ action: () throws -> Void) {
@@ -676,17 +676,17 @@ struct VaultView: View {
                     try store.setFavorite(selectedIDs, value: true)
                     finishSelection()
                 }
-            } label: { Label("收藏", systemImage: "heart") }
+            } label: { Label(L("收藏"), systemImage: "heart") }
             Button { movingIDs = selectedIDs } label: {
-                Label("移动", systemImage: "folder")
+                Label(L("移动"), systemImage: "folder")
             }
             Button { confirmBatchExport = true } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
+                Label(L("导出"), systemImage: "square.and.arrow.up")
             }
             .vaultExportMenu(isPresented: $confirmBatchExport, count: selectedIDs.count,
                              destination: $batchDestination)
             Button(role: .destructive) { confirmBatchDelete = true } label: {
-                Label("删除", systemImage: "trash")
+                Label(L("删除"), systemImage: "trash")
             }
             .vaultTrashMenu(isPresented: $confirmBatchDelete, count: selectedIDs.count) {
                 tryAction {
@@ -718,28 +718,28 @@ struct VaultView: View {
 
     private var filterSummary: some View {
         HStack {
-            Text([favoritesOnly ? "收藏" : nil, mediaFilter == .photo ? "照片" : mediaFilter == .video ? "视频" : nil,
-                  dateScope != .all ? dateScope.rawValue : nil,
-                  selectedDay?.formatted(date: .numeric, time: .omitted), searchText.isEmpty ? nil : "搜索：\(searchText)"]
+            Text([favoritesOnly ? L("收藏") : nil, mediaFilter == .photo ? L("照片") : mediaFilter == .video ? L("视频") : nil,
+                  dateScope != .all ? L(dateScope.rawValue) : nil,
+                  selectedDay?.formatted(date: .numeric, time: .omitted), searchText.isEmpty ? nil : L("搜索：%@", String(describing: searchText))]
                 .compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             Spacer()
-            Button("清除", action: clearFilters).font(.caption)
+            Button(L("清除"), action: clearFilters).font(.caption)
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
 
     private var quickBar: some View {
         HStack {
-            Button(action: onLock) { Label("锁定退出", systemImage: "lock.fill") }
+            Button(action: onLock) { Label(L("锁定退出"), systemImage: "lock.fill") }
                 .accessibilityIdentifier("vault-lock")
             Spacer()
             Menu { dateMenuItems } label: {
-                Label("日期", systemImage: "calendar").labelStyle(.iconOnly)
+                Label(L("日期"), systemImage: "calendar").labelStyle(.iconOnly)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityIdentifier("vault-calendar")
             Button(action: beginSelection) {
-                Text("选择").frame(minWidth: 52, minHeight: 44).contentShape(Rectangle())
+                Text(L("选择")).frame(minWidth: 52, minHeight: 44).contentShape(Rectangle())
             }
             .disabled(visibleItems.isEmpty).accessibilityIdentifier("vault-select")
         }
@@ -831,7 +831,7 @@ struct VaultGridCell: View {
                 image = nil
                 if let data = try? store.thumbnailData(for: item) { image = UIImage(data: data) }
             }
-            .accessibilityLabel("\(item.mediaKind == .photo ? "照片" : "视频")，\(item.title)")
+            .accessibilityLabel("\(item.mediaKind == .photo ? L("照片") : L("视频"))，\(item.title)")
             .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: "，"))
     }
 }
@@ -916,30 +916,30 @@ struct VaultDetailView: View {
                                 .id(ObjectIdentifier(player))
                         }
                         Menu {
-                            Button("名称与备注") { showEditor = true }
+                            Button(L("名称与备注")) { showEditor = true }
                             if item.albumName != nil && item.deletedAt == nil {
-                                Button("设为相册封面") { tryAction { try store.setCover(item) } }
+                                Button(L("设为相册封面")) { tryAction { try store.setCover(item) } }
                             }
                             if let player {
-                                Button("播放视频") { player.play() }
-                                Button("暂停视频") { player.pause() }
+                                Button(L("播放视频")) { player.play() }
+                                Button(L("暂停视频")) { player.pause() }
                             }
                             if item.deletedAt != nil {
-                                Button("恢复项目") { tryAction { try store.restore(item); dismiss() } }
+                                Button(L("恢复项目")) { tryAction { try store.restore(item); dismiss() } }
                             } else {
                                 Button {
                                     tryAction { try store.toggleFavorite(item) }
                                 } label: {
-                                    Label(item.isFavorite ? "取消收藏" : "收藏", systemImage: item.isFavorite ? "heart.slash" : "heart")
+                                    Label(item.isFavorite ? L("取消收藏") : L("收藏"), systemImage: item.isFavorite ? "heart.slash" : "heart")
                                 }
                                 Button(role: .destructive) {
                                     confirmMoreDelete = true
                                 } label: {
-                                    Label("移到最近删除", systemImage: "trash")
+                                    Label(L("移到最近删除"), systemImage: "trash")
                                 }
                             }
                         } label: {
-                            Label("更多", systemImage: "ellipsis.circle")
+                            Label(L("更多"), systemImage: "ellipsis.circle")
                                 .labelStyle(.iconOnly)
                         }
                         .accessibilityIdentifier("detail-more")
@@ -948,7 +948,7 @@ struct VaultDetailView: View {
                 }
                 .task(id: item.id) { await load(item) }
             } else {
-                EmptyStateView("项目不存在", systemImage: "exclamationmark.triangle")
+                EmptyStateView(L("项目不存在"), systemImage: "exclamationmark.triangle")
             }
         }
         .sheet(isPresented: $showEditor) {
@@ -956,13 +956,13 @@ struct VaultDetailView: View {
         }
         .modifier(VaultSharePresenter(destination: $exportDestination, files: $shareFiles,
                                       ids: [itemID], onLock: onLock))
-        .alert("无法打开", isPresented: Binding(
+        .alert(L("无法打开"), isPresented: Binding(
             get: { loadError != nil },
             set: { if !$0 { loadError = nil } }
         )) {
-            Button("好", role: .cancel) { loadError = nil }
+            Button(L("好"), role: .cancel) { loadError = nil }
         } message: {
-            Text(loadError ?? "未知错误")
+            Text(loadError ?? L("未知错误"))
         }
         .onDisappear {
             player?.pause()
@@ -1058,7 +1058,7 @@ struct VaultDetailView: View {
 
     private func actions(_ item: VaultItem) -> some View {
         HStack(spacing: 6) {
-            Button(action: onLock) { Label("锁定退出", systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
+            Button(action: onLock) { Label(L("锁定退出"), systemImage: "lock").font(.subheadline.bold()).lineLimit(1) }
                 .accessibilityIdentifier("detail-lock")
             Spacer(minLength: 2)
             Button {
@@ -1067,20 +1067,20 @@ struct VaultDetailView: View {
             } label: {
                 detailIcon("square.and.arrow.up")
             }
-            .accessibilityLabel("导出副本")
+            .accessibilityLabel(L("导出副本"))
             .vaultExportMenu(isPresented: $confirmExport, count: 1, destination: $exportDestination)
             if item.deletedAt == nil {
                 Button { tryAction { try store.toggleFavorite(item) } } label: {
                     detailIcon(item.isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(item.isFavorite ? Color.pink : Sky.blue)
-                }.accessibilityLabel(item.isFavorite ? "取消收藏" : "收藏")
+                }.accessibilityLabel(item.isFavorite ? L("取消收藏") : L("收藏"))
                 Button { showEditor = true } label: { detailIcon("info.circle") }
-                    .accessibilityLabel("项目详情")
+                    .accessibilityLabel(L("项目详情"))
                 Button { confirmDelete = true } label: { detailIcon("trash") }
-                    .accessibilityLabel("删除")
+                    .accessibilityLabel(L("删除"))
                     .vaultTrashMenu(isPresented: $confirmDelete) { trash(item) }
             } else {
-                Button("恢复") { tryAction { try store.restore(item); dismiss() } }
+                Button(L("恢复")) { tryAction { try store.restore(item); dismiss() } }
             }
         }.font(.title3).padding(.horizontal, 16).frame(minHeight: 53)
     }
@@ -1105,7 +1105,7 @@ struct VaultDetailView: View {
                 let data = try await VaultMediaFile.run { try Data(contentsOf: url) }
                 guard !Task.isCancelled, itemID == item.id, store.isLoaded else { return }
                 guard let decoded = UIImage(data: data) else {
-                    throw ValidationError("照片格式无法读取。")
+                    throw ValidationError(L("照片格式无法读取。"))
                 }
                 image = decoded
             } else {
@@ -1154,10 +1154,10 @@ private struct RecentlyDeletedView: View {
     var body: some View {
         NavigationStack {
             List {
-                Label("私人空间保留 30 天，与系统「最近删除」分开。", systemImage: "trash")
+                Label(L("私人空间保留 30 天，与系统「最近删除」分开。"), systemImage: "trash")
                     .font(.subheadline).foregroundStyle(Sky.blue)
                 if store.deletedItems.isEmpty {
-                    EmptyStateView("最近删除为空", systemImage: "trash")
+                    EmptyStateView(L("最近删除为空"), systemImage: "trash")
                         .listRowBackground(Color.clear)
                 } else {
                     ForEach(store.deletedItems) { item in
@@ -1166,72 +1166,72 @@ private struct RecentlyDeletedView: View {
                                 VaultGridCell(item: item).frame(width: 64, height: 64).clipped()
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("预览 \(item.title)")
+                            .accessibilityLabel(L("预览 %@", String(describing: item.title)))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).lineLimit(2)
-                                Text("剩余 \(item.remainingTrashDays) 天").font(.caption).foregroundStyle(item.remainingTrashDays <= 3 ? Color.red : Color.secondary)
+                                Text(L("剩余 %@ 天", String(describing: item.remainingTrashDays))).font(.caption).foregroundStyle(item.remainingTrashDays <= 3 ? Color.red : Color.secondary)
                                 if let deletedAt = item.deletedAt {
-                                    Text("删除于 \(deletedAt.formatted(date: .abbreviated, time: .shortened))")
+                                    Text(L("删除于 %@", String(describing: deletedAt.formatted(date: .abbreviated, time: .shortened))))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
                             Menu {
-                                Button("恢复") { perform { try store.restore(item) } }
-                                Button("永久删除", role: .destructive) {
+                                Button(L("恢复")) { perform { try store.restore(item) } }
+                                Button(L("永久删除"), role: .destructive) {
                                     permanentDeleteID = item.id
                                 }
                             } label: {
-                                Label("更多操作", systemImage: "ellipsis.circle")
+                                Label(L("更多操作"), systemImage: "ellipsis.circle")
                                     .labelStyle(.iconOnly)
                                     .frame(width: 44, height: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
-                            .confirmationDialog("永久删除此项目？", isPresented: $permanentDeleteID.presents(item.id),
+                            .confirmationDialog(L("永久删除此项目？"), isPresented: $permanentDeleteID.presents(item.id),
                                                 titleVisibility: .visible) {
-                                Button("永久删除", role: .destructive) {
+                                Button(L("永久删除"), role: .destructive) {
                                     perform { try store.deletePermanently(item) }
                                 }
-                                Button("取消", role: .cancel) {}
-                            } message: { Text("此操作无法撤销。") }
+                                Button(L("取消"), role: .cancel) {}
+                            } message: { Text(L("此操作无法撤销。")) }
                         }
                     }
                 }
             }
-            .navigationTitle("最近删除")
+            .navigationTitle(L("最近删除"))
             .safeAreaInset(edge: .bottom) { VaultLockBar(onLock: onLock) }
             .sheet(item: $previewItem) { item in
                 NavigationStack {
                     VaultDetailView(itemID: item.id, galleryIDs: store.deletedItems.map(\.id), onLock: onLock)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { previewItem = nil } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("完成")) { previewItem = nil } } }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("完成") { dismiss() }
+                    Button(L("完成")) { dismiss() }
                 }
                 if !store.deletedItems.isEmpty {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Menu("批量操作") {
-                            Button("全部恢复") { perform { try store.restoreAllTrash() } }
-                            Button("全部删除", role: .destructive) { confirmEmpty = true }
+                        Menu(L("批量操作")) {
+                            Button(L("全部恢复")) { perform { try store.restoreAllTrash() } }
+                            Button(L("全部删除"), role: .destructive) { confirmEmpty = true }
                         }
-                        .confirmationDialog("永久删除全部项目？", isPresented: $confirmEmpty, titleVisibility: .visible) {
-                            Button("永久删除", role: .destructive) { perform { try store.emptyTrash() } }
-                            Button("取消", role: .cancel) {}
-                        } message: { Text("此操作无法撤销。") }
+                        .confirmationDialog(L("永久删除全部项目？"), isPresented: $confirmEmpty, titleVisibility: .visible) {
+                            Button(L("永久删除"), role: .destructive) { perform { try store.emptyTrash() } }
+                            Button(L("取消"), role: .cancel) {}
+                        } message: { Text(L("此操作无法撤销。")) }
                     }
                 }
             }
-            .alert("操作失败", isPresented: Binding(
+            .alert(L("操作失败"), isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("好", role: .cancel) { errorMessage = nil }
+                Button(L("好"), role: .cancel) { errorMessage = nil }
             } message: {
-                Text(errorMessage ?? "未知错误")
+                Text(errorMessage ?? L("未知错误"))
             }
         }
     }
@@ -1254,7 +1254,7 @@ private struct VaultManagementView: View {
                 Section {
                     HStack {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label("本机媒体占用", systemImage: "square.stack.3d.up").font(.subheadline)
+                            Label(L("本机媒体占用"), systemImage: "square.stack.3d.up").font(.subheadline)
                             Text(ByteCountFormatter.string(fromByteCount: store.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, countStyle: .file))
                                 .font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
                             VaultCounts(items: store.activeItems)
@@ -1263,23 +1263,23 @@ private struct VaultManagementView: View {
                         Image(systemName: "checkmark.shield").font(.largeTitle).foregroundStyle(Sky.blue)
                     }.padding(.vertical, 14)
                 }.listRowBackground(Sky.blue.opacity(0.085))
-                Section("安全") {
-                    NavigationLink("修改口令") { ChangePasscodeView() }
-                    NavigationLink("面容 ID / 触控 ID") { VaultBiometricSettings() }
+                Section(L("安全")) {
+                    NavigationLink(L("修改口令")) { ChangePasscodeView() }
+                    NavigationLink(L("面容 ID / 触控 ID")) { VaultBiometricSettings() }
                 }
-                Section("管理") {
-                    Button { originals = true } label: { Label("系统原件", systemImage: "photo") }
-                    Button { trash = true } label: { Label("最近删除（\(store.deletedItems.count) 项）", systemImage: "trash") }
-                    NavigationLink("使用说明") { VaultUsageHelp() }
+                Section(L("管理")) {
+                    Button { originals = true } label: { Label(L("系统原件"), systemImage: "photo") }
+                    Button { trash = true } label: { Label(L("最近删除（%@ 项）", String(describing: store.deletedItems.count)), systemImage: "trash") }
+                    NavigationLink(L("使用说明")) { VaultUsageHelp() }
                 }
             }
             .sheet(isPresented: $originals) { VaultOriginalsView(onLock: onLock) }
             .sheet(isPresented: $trash) { RecentlyDeletedView(onLock: onLock) }
-            .navigationTitle("管理私人空间")
+            .navigationTitle(L("管理私人空间"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(L("完成")) { dismiss() }
                 }
             }
         }
@@ -1309,42 +1309,42 @@ private struct ChangePasscodeView: View {
     var body: some View {
         Form {
             Section {
-                SecureField("当前口令", text: $current)
+                SecureField(L("当前口令"), text: $current)
                     .keyboardType(.numberPad)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("新口令", text: $new)
+                SecureField(L("新口令"), text: $new)
                     .keyboardType(.numberPad)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("再次输入新口令", text: $confirmation)
+                SecureField(L("再次输入新口令"), text: $confirmation)
                     .keyboardType(.numberPad)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("新提示词（可选）", text: $hint)
+                TextField(L("新提示词（可选）"), text: $hint)
                 if !new.isEmpty && !VaultAuthStore.isValidPasscode(new) {
-                    validationLabel("新口令至少需要 4 位数字。")
+                    validationLabel(L("新口令至少需要 4 位数字。"))
                 } else if !confirmation.isEmpty && new != confirmation {
-                    validationLabel("两次输入的新口令不一致。")
+                    validationLabel(L("两次输入的新口令不一致。"))
                 } else if !new.isEmpty
                             && !trimmedHint.isEmpty
                             && trimmedHint.localizedCaseInsensitiveContains(new) {
-                    validationLabel("提示词不能包含完整口令。")
+                    validationLabel(L("提示词不能包含完整口令。"))
                 }
             }
-            Button("修改口令") { change() }
+            Button(L("修改口令")) { change() }
                 .disabled(!canChange)
         }
-        .navigationTitle("修改口令")
+        .navigationTitle(L("修改口令"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if hint.isEmpty { hint = authStore.hint }
         }
-        .alert("修改口令", isPresented: Binding(
+        .alert(L("修改口令"), isPresented: Binding(
             get: { message != nil },
             set: { if !$0 { message = nil } }
         )) {
-            Button("好", role: .cancel) { message = nil }
+            Button(L("好"), role: .cancel) { message = nil }
         } message: {
             Text(message ?? "")
         }
@@ -1367,7 +1367,7 @@ private struct ChangePasscodeView: View {
             current = ""
             new = ""
             confirmation = ""
-            message = "口令已更新。私人媒体无需重新导入。"
+            message = L("口令已更新。私人媒体无需重新导入。")
         } catch {
             message = error.localizedDescription
         }

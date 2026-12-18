@@ -77,11 +77,11 @@ struct VaultItem: Codable, Identifiable, Hashable, Sendable {
     var title: String { displayName?.isEmpty == false ? displayName! : originalName }
     var originalStatus: String {
         switch originalState {
-        case .retained: return "已选择保留系统原件"
-        case .kept: return "系统原件仍在照片库"
-        case .deletionSucceeded: return "系统删除请求已完成（上次处理结果）"
-        case .notInLibrary: return "来自相机或文件，无关联的系统照片原件"
-        default: return "系统原件状态未确认"
+        case .retained: return L("已选择保留系统原件")
+        case .kept: return L("系统原件仍在照片库")
+        case .deletionSucceeded: return L("系统删除请求已完成（上次处理结果）")
+        case .notInLibrary: return L("来自相机或文件，无关联的系统照片原件")
+        default: return L("系统原件状态未确认")
         }
     }
     var remainingTrashDays: Int {
@@ -124,7 +124,7 @@ struct VaultImportResult {
 struct VaultImportProgress {
     var total = 0
     var completed = 0
-    var currentName = "准备导入"
+    var currentName = L("准备导入")
     var cancelling = false
 }
 

@@ -19,9 +19,9 @@ struct VaultAlbumGrid: View {
         let column = GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 196 : 128), spacing: 16)
         Group {
             if albums.isEmpty {
-                EmptyStateView(search.isEmpty ? "还没有相册" : "没有符合条件的相册",
+                EmptyStateView(search.isEmpty ? L("还没有相册") : L("没有符合条件的相册"),
                                systemImage: "folder",
-                               description: search.isEmpty ? "点右上角「新建相册」创建一个相册。" : "换个名称试试。")
+                               description: search.isEmpty ? L("点右上角「新建相册」创建一个相册。") : L("换个名称试试。"))
                     .padding(.top, 30)
             } else {
                 LazyVGrid(columns: [column], alignment: .leading, spacing: 18) {
@@ -32,17 +32,17 @@ struct VaultAlbumGrid: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .alert("重命名相册", isPresented: Binding(
+        .alert(L("重命名相册"), isPresented: Binding(
             get: { renaming != nil }, set: { if !$0 { renaming = nil } }
         ), presenting: renaming) { album in
-            TextField("相册名称", text: $name).accessibilityIdentifier("album-name")
-            Button("取消", role: .cancel) {}
-            Button("保存") { perform { try store.renameAlbum(album, to: name) } }
+            TextField(L("相册名称"), text: $name).accessibilityIdentifier("album-name")
+            Button(L("取消"), role: .cancel) {}
+            Button(L("保存")) { perform { try store.renameAlbum(album, to: name) } }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .alert("操作失败", isPresented: Binding(
+        .alert(L("操作失败"), isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-        )) { Button("好", role: .cancel) {} }
+        )) { Button(L("好"), role: .cancel) {} }
         message: { Text(errorMessage ?? "") }
     }
 
@@ -61,14 +61,14 @@ struct VaultAlbumGrid: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(album)
-            .accessibilityValue("\(media.count) 项")
+            .accessibilityValue(L("%@ 项", String(describing: media.count)))
             .accessibilityIdentifier("album-\(album)")
             .contextMenu { if editable { actions(album) } }
             HStack(spacing: 4) {
                 Button { choose(album) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(album).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text("\(media.count) 项").font(.caption).foregroundStyle(.secondary)
+                        Text(L("%@ 项", String(describing: media.count))).font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
@@ -78,15 +78,15 @@ struct VaultAlbumGrid: View {
                     Menu { actions(album) } label: {
                         Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .accessibilityLabel("管理\(album)")
+                    .accessibilityLabel(L("管理%@", String(describing: album)))
                     .accessibilityIdentifier("album-actions-\(album)")
-                    .confirmationDialog("删除相册？", isPresented: $deleting.presents(album), titleVisibility: .visible) {
-                        Button("仅删除相册，保留项目", role: .destructive) {
+                    .confirmationDialog(L("删除相册？"), isPresented: $deleting.presents(album), titleVisibility: .visible) {
+                        Button(L("仅删除相册，保留项目"), role: .destructive) {
                             perform { try store.deleteAlbum(album) }
                         }
-                        Button("取消", role: .cancel) {}
+                        Button(L("取消"), role: .cancel) {}
                     } message: {
-                        Text("照片和视频会保留在「全部」中。")
+                        Text(L("照片和视频会保留在「全部」中。"))
                     }
                 }
             }
@@ -94,8 +94,8 @@ struct VaultAlbumGrid: View {
     }
 
     @ViewBuilder private func actions(_ album: String) -> some View {
-        Button("重命名") { name = album; renaming = album }
-        Button("删除相册", role: .destructive) { deleting = album }
+        Button(L("重命名")) { name = album; renaming = album }
+        Button(L("删除相册"), role: .destructive) { deleting = album }
     }
 
     private func perform(_ action: () throws -> Void) {

@@ -12,12 +12,12 @@ enum BiometricVaultKey {
 
     static func enable(_ key: Data) async throws {
         let context = LAContext()
-        context.localizedCancelTitle = "取消"
+        context.localizedCancelTitle = L("取消")
         _ = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                             localizedReason: "启用私人空间快捷认证")
+                                             localizedReason: L("启用私人空间快捷认证"))
         guard let control = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
                                                             .biometryCurrentSet, nil) else {
-            throw ValidationError("设备无法启用生物认证。")
+            throw ValidationError(L("设备无法启用生物认证。"))
         }
         try disable()
         let query: [String: Any] = [
@@ -35,9 +35,9 @@ enum BiometricVaultKey {
     static func read() async throws -> Data {
         try await VaultMediaFile.run {
             let context = LAContext()
-            context.localizedCancelTitle = "取消"
+            context.localizedCancelTitle = L("取消")
             context.localizedFallbackTitle = ""
-            context.localizedReason = "认证以打开私人空间"
+            context.localizedReason = L("认证以打开私人空间")
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,

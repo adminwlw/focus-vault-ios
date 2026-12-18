@@ -69,7 +69,7 @@ enum VaultMediaFile {
 
     static func inspect(_ url: URL, kind: VaultMediaKind) throws -> VaultFileInfo {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size > 0 else { throw ValidationError("文件为空。") }
+        guard size > 0 else { throw ValidationError(L("文件为空。")) }
         let hash = try digest(url)
         var thumbnail: Data?
         var capturedAt: Date?
@@ -80,7 +80,7 @@ enum VaultMediaFile {
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: 512
-                  ] as CFDictionary) else { throw ValidationError("照片格式无法读取。") }
+                  ] as CFDictionary) else { throw ValidationError(L("照片格式无法读取。")) }
             thumbnail = UIImage(cgImage: image).jpegData(compressionQuality: 0.82)
             if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any],
@@ -92,7 +92,7 @@ enum VaultMediaFile {
             }
         } else {
             let asset = AVURLAsset(url: url)
-            guard asset.isPlayable else { throw ValidationError("视频无法播放，原件已保留。") }
+            guard asset.isPlayable else { throw ValidationError(L("视频无法播放，原件已保留。")) }
             let seconds = CMTimeGetSeconds(asset.duration)
             if seconds.isFinite, seconds > 0, seconds < Double(Int.max) { duration = seconds }
             capturedAt = asset.creationDate?.dateValue
@@ -119,7 +119,7 @@ enum VaultMediaFile {
 
     static func encrypt(_ source: URL, to destination: URL, key: Data) throws -> String {
         let length = UInt64(try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-        guard length > 0 else { throw ValidationError("文件为空。") }
+        guard length > 0 else { throw ValidationError(L("文件为空。")) }
         let header = magic + number(length) + (try CryptoBox.randomData(count: 16))
         let staging = destination.appendingPathExtension(UUID().uuidString + ".partial")
         defer { try? FileManager.default.removeItem(at: staging) }
@@ -140,7 +140,7 @@ enum VaultMediaFile {
             written += UInt64(bytes.count)
             position += 1
         }
-        guard written == length else { throw ValidationError("导入期间文件发生变化。") }
+        guard written == length else { throw ValidationError(L("导入期间文件发生变化。")) }
         try output.synchronize()
         try output.close()
         // Validate every authentication tag and the complete length before making the file visible.
