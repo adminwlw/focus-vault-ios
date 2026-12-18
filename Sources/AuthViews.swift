@@ -20,6 +20,19 @@ struct VaultSetupView: View {
         hint.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var validation: (field: Field, message: String)? {
+        if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
+            return (.passcode, L("口令至少需要 4 位数字。"))
+        }
+        if !confirmation.isEmpty && confirmation != passcode {
+            return (.confirmation, L("两次输入的口令不一致。"))
+        }
+        if !passcode.isEmpty && !trimmedHint.isEmpty && trimmedHint.localizedCaseInsensitiveContains(passcode) {
+            return (.hint, L("提示词不能包含完整口令。"))
+        }
+        return nil
+    }
+
     private var canCreate: Bool {
         VaultAuthStore.isValidPasscode(passcode)
             && confirmation == passcode
@@ -54,6 +67,9 @@ struct VaultSetupView: View {
                             .onSubmit { focusedField = .confirmation }
                             .accessibilityIdentifier("setup-passcode")
                             .id(Field.passcode)
+                        if let validation, validation.field == .passcode {
+                            validationLabel(validation.message)
+                        }
                         SecureField(L("再次输入"), text: $confirmation)
                             .keyboardType(.numberPad)
                             .textInputAutocapitalization(.never)
@@ -63,6 +79,9 @@ struct VaultSetupView: View {
                             .onSubmit { focusedField = .hint }
                             .accessibilityIdentifier("setup-confirmation")
                             .id(Field.confirmation)
+                        if let validation, validation.field == .confirmation {
+                            validationLabel(validation.message)
+                        }
                         TextField(L("提示词（可选）"), text: $hint)
                             .submitLabel(.done)
                             .focused($focusedField, equals: .hint)
@@ -72,14 +91,8 @@ struct VaultSetupView: View {
                                 if canCreate { create() }
                             }
 
-                        if !passcode.isEmpty && !VaultAuthStore.isValidPasscode(passcode) {
-                            validationLabel(L("口令至少需要 4 位数字。"))
-                        } else if !confirmation.isEmpty && confirmation != passcode {
-                            validationLabel(L("两次输入的口令不一致。"))
-                        } else if !passcode.isEmpty
-                                    && !trimmedHint.isEmpty
-                                    && trimmedHint.localizedCaseInsensitiveContains(passcode) {
-                            validationLabel(L("提示词不能包含完整口令。"))
+                        if let validation, validation.field == .hint {
+                            validationLabel(validation.message)
                         }
                     } header: {
                         Text(L("设置密码"))

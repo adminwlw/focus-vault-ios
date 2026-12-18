@@ -4,7 +4,7 @@
 "设置口令" = "Set passcode";
 "再次输入" = "Enter again";
 "提示词（可选）" = "Hint (optional)";
-"口令至少需要 4 位数字。" = "Your passcode must contain at least 4 digits.";
+"口令至少需要 4 位数字。" = "Use at least 4 digits.";
 "两次输入的口令不一致。" = "The passcodes do not match.";
 "提示词不能包含完整口令。" = "The hint must not contain your full passcode.";
 "设置密码" = "Set a passcode";

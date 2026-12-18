@@ -56,7 +56,7 @@ final class LocalizationUITests: XCTestCase {
         let first = app.secureTextFields["setup-passcode"]
         tap(first)
         first.typeText(String(passcode.prefix(2)))
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "setup-validation").firstMatch.waitForExistence(timeout: 10))
+        checkPasscodeWarning(in: app)
         capture(app, "\(language)-03-validation")
         first.typeText(String(passcode.dropFirst(2)))
         let second = app.secureTextFields["setup-confirmation"]
@@ -174,8 +174,16 @@ final class LocalizationUITests: XCTestCase {
         app.swipeDown()
         tap(first)
         first.typeText("00")
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "setup-validation").firstMatch.waitForExistence(timeout: 12))
+        checkPasscodeWarning(in: app)
         capture(app, "\(language)-27-large-validation")
+    }
+
+    private func checkPasscodeWarning(in app: XCUIApplication) {
+        let warning = app.descendants(matching: .any).matching(identifier: "setup-validation").firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 12))
+        let second = app.secureTextFields["setup-confirmation"]
+        XCTAssertTrue(warning.isHittable)
+        XCTAssertLessThanOrEqual(warning.frame.maxY, second.frame.minY)
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {
