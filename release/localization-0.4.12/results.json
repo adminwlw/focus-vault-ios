@@ -1,0 +1,74 @@
+[
+  {
+    "device": "iPhone SE (3rd generation)",
+    "ios": "26.2",
+    "language": "zh-Hant",
+    "artifact_id": "17197166223",
+    "run_id": "50228741582",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "239.453",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "c9119efacd34159cf3c53f36ec966e1bc6d02ae1e1e8ec55541312b6fa1b9a43"
+  },
+  {
+    "device": "iPhone SE (3rd generation)",
+    "ios": "26.2",
+    "language": "zh-Hans",
+    "artifact_id": "17198156622",
+    "run_id": "50228741582",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "220.313",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "7c1e1d9d74534f1cc07538925c20149fcf264c4f6de1ceca1e8c672867595717"
+  },
+  {
+    "device": "iPhone SE (3rd generation)",
+    "ios": "26.2",
+    "language": "en",
+    "artifact_id": "17197706523",
+    "run_id": "50228741582",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "217.841",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "b4e96721f496b9986d263a2f9291af3ee2033426491f8b3e9ee60ead4ca30de4"
+  },
+  {
+    "device": "iPhone 17 Pro",
+    "ios": "26.2",
+    "language": "zh-Hant",
+    "artifact_id": "17196630713",
+    "run_id": "50226008975",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "240.629",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "0ab76629448bc3ec2f0c0fc29ec05c4759e4dff4a1130bc9f1fdd1092e9bd2b0"
+  },
+  {
+    "device": "iPhone 17 Pro",
+    "ios": "26.2",
+    "language": "zh-Hans",
+    "artifact_id": "17195853756",
+    "run_id": "50226008975",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "218.982",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "15943c3affc2d621d798a5bfd2529a0edb2811289e558d4bb2451d32c99b0c32"
+  },
+  {
+    "device": "iPhone 17 Pro",
+    "ios": "26.2",
+    "language": "en",
+    "artifact_id": "17196547808",
+    "run_id": "50226008975",
+    "test_commit": "08723fa8489976b61e956396f7e9e89bdbdcdf22",
+    "passed_seconds": "206.285",
+    "failed_attempts": 0,
+    "screenshots": 31,
+    "log_sha256": "6933856f077e79723ce8a6e7bc04ea14da048ac49be8f1628572a085dff131bd"
+  }
+]

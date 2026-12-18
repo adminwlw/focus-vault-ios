@@ -1,10 +1,12 @@
-# Time Den · 时光独享：最新交付
+# Time Den · 时光独享
 
-当前最新包为 **0.4.11（build 22）**，已包含英文、简体中文和繁体中文名称及应用文案。
+当前最新包为 **0.4.12（build 23）**，已修复三语文案和小屏显示问题。
 
-- [下载最新 IPA](TimeDen-0.4.11-unsigned.ipa)
-- [交付与验证说明](RELEASE_0.4.11.md)
-- [产物校验报告](VERIFY_0.4.11.json)
+- [下载未签名 IPA](TimeDen-0.4.12-unsigned.ipa)
+- [交付与验证说明](RELEASE_0.4.12.md)
+- [产物校验报告](VERIFY_0.4.12.json)
+- [三语截图对照页（本机）](localization-0.4.12/index.html)
+- [上一版交付记录](RELEASE_0.4.11.md)
 
 以下保留原 0.3.1 历史交付记录。
 
