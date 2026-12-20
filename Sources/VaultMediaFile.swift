@@ -117,6 +117,37 @@ enum VaultMediaFile {
         return hex(hash.finalize())
     }
 
+    // Copy in bounded chunks and verify the bytes on disk before publishing.
+    @discardableResult
+    static func copyVerified(_ source: URL, to destination: URL) throws -> String {
+        try Task.checkCancellation()
+        let staging = destination.appendingPathExtension(UUID().uuidString + ".partial")
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        try Data().write(to: staging, options: .completeFileProtection)
+        let output = try FileHandle(forWritingTo: staging)
+        var hash = SHA256()
+        do {
+            while let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty {
+                try Task.checkCancellation()
+                try output.write(contentsOf: bytes)
+                hash.update(data: bytes)
+            }
+            try output.close()
+        } catch {
+            try? output.close()
+            throw error
+        }
+        let expected = hex(hash.finalize())
+        guard try digest(staging) == expected else { throw AppSecurityError.invalidCiphertext }
+        try Task.checkCancellation()
+        try FileManager.default.moveItem(at: staging, to: destination)
+        return expected
+    }
+
+    #if DEBUG
+    // Fixture writer for pre-v4 migration tests only.
     static func encrypt(_ source: URL, to destination: URL, key: Data) throws -> String {
         let length = UInt64(try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         guard length > 0 else { throw ValidationError(L("文件为空。")) }
@@ -150,6 +181,8 @@ enum VaultMediaFile {
         return expected
     }
 
+    #endif
+
     @discardableResult
     static func decrypt(_ source: URL, to destination: URL, key: Data, requireChunked: Bool = false) throws -> String {
         let staging = destination.appendingPathExtension(UUID().uuidString + ".partial")
@@ -167,11 +200,14 @@ enum VaultMediaFile {
         }
     }
 
+    #if DEBUG
     static func data(_ source: URL, key: Data, requireChunked: Bool = false) throws -> Data {
         var result = Data()
         _ = try read(source, key: key, requireChunked: requireChunked) { result.append($0) }
         return result
     }
+
+    #endif
 
     static func decryptedDigest(_ source: URL, key: Data, requireChunked: Bool = false) throws -> String {
         try read(source, key: key, requireChunked: requireChunked) { _ in }

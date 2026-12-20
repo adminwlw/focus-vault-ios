@@ -2,7 +2,7 @@
 "CFBundleDisplayName" = "Time Den";
 "CFBundleName" = "Time Den";
 "NSAlarmKitUsageDescription" = "Allow the timer to ring when it ends, even while your iPhone is locked, silenced or in a Focus.";
-"NSCameraUsageDescription" = "Take photos directly into your encrypted Private Space.";
+"NSCameraUsageDescription" = "Take photos directly into your Private Space.";
 "NSFaceIDUsageDescription" = "Verify your identity to open Private Space only when you request biometric access.";
 "NSPhotoLibraryUsageDescription" = "Choose photos and videos to import and, with your confirmation, request deletion of the originals.";
 "NSPhotoLibraryAddUsageDescription" = "Save photo or video copies to Photos only when you choose to export them.";

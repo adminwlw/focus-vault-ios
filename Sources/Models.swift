@@ -155,8 +155,9 @@ extension VaultItem {
     }
 }
 
-struct VaultIndex: Codable {
-    var version = 3
+struct VaultIndex: Codable, Sendable {
+    var version = 4
+    var installationID: Data? = nil
     var items: [VaultItem]
     var albums: [String]
 }

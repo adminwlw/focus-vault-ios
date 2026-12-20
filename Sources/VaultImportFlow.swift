@@ -160,8 +160,8 @@ struct VaultImportFlow: View {
             }
             .padding(17).background(Sky.soft, in: RoundedRectangle(cornerRadius: 19))
             Text(!batch.fromPhotos ? L("来源文件将保留。") : removeOriginals
-                 ? L("加密校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。")
-                 : L("仅保存加密副本，系统「照片」中的原件会保留。"))
+                 ? L("副本校验通过后，将请求系统删除原件。若开启了 iCloud 照片，其他设备也会同步删除。")
+                 : L("仅保存本地副本，系统「照片」中的原件会保留。"))
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -205,7 +205,7 @@ struct VaultImportFlow: View {
             let done = store.importProgress?.completed ?? fileProgress
             Image(systemName: "lock.rectangle.stack.fill").font(.system(size: 72, weight: .light))
                 .foregroundStyle(Sky.blue).padding(.top, 60)
-            Text(stage == .deleting ? L("正在核对系统原件") : L("正在加密保存")).font(.title2.bold())
+            Text(stage == .deleting ? L("正在核对系统原件") : L("正在保存")).font(.title2.bold())
             Label(album ?? L("全部项目"), systemImage: "folder").foregroundStyle(.secondary)
             if stage == .saving {
                 ProgressView(value: Double(done), total: Double(max(1, store.importProgress?.total ?? batch.count))) {
@@ -238,7 +238,7 @@ struct VaultImportFlow: View {
             Text(localizedCount(saved.count, one: "1 项已存入私人空间", other: "%@ 项已存入私人空间")).font(.title2.bold()).multilineTextAlignment(.center)
             if !saved.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    Label(L("加密副本已校验"), systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
+                    Label(L("本地副本已校验"), systemImage: "checkmark.shield").font(.headline).foregroundStyle(Sky.blue)
                     Divider()
                     if deleted > 0 {
                         Text(L("删除后请到已删除里面删除。")).font(.headline)
@@ -343,7 +343,7 @@ struct VaultImportFlow: View {
             let ns = error as NSError
             if (ns.domain == PHPhotosErrorDomain && ns.code == PHPhotosError.Code.userCancelled.rawValue) ||
                 (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) {
-                warning = L("已取消删除原件。加密副本已保留。")
+                warning = L("已取消删除原件。本地副本已保留。")
             } else { warning = error.localizedDescription }
         }
         stage = .finished

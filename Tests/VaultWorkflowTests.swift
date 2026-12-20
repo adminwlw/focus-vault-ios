@@ -91,6 +91,49 @@ final class VaultWorkflowTests: XCTestCase {
         XCTAssertTrue(store.albums.isEmpty)
     }
 
+    func testEmptyLocalOpen() async throws {
+        try prepare()
+        defer { cleanup() }
+        store.lock()
+        let start = ProcessInfo.processInfo.systemUptime
+        try await store.open(using: key)
+        let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        print("EMPTY_LOCAL_OPEN_MS=\(elapsed)")
+        XCTAssertTrue(store.isLoaded)
+        XCTAssertTrue(store.activeItems.isEmpty)
+        store.lock()
+        XCTAssertFalse(store.isLoaded)
+    }
+
+    func testAsyncOpenAndMigration() async throws {
+        try prepare()
+        defer { cleanup() }
+        let bytes = photo()
+        try store.importData(bytes, kind: .photo, originalName: "photo.png")
+        var item = try XCTUnwrap(store.items.first)
+        let plain = try store.previewURL(for: item)
+        let old = plain.deletingPathExtension().appendingPathExtension("vault")
+        _ = try VaultMediaFile.encrypt(plain, to: old, key: key)
+        try FileManager.default.removeItem(at: plain)
+        item.isChunked = true
+        let legacy = VaultIndex(version: 3, items: [item], albums: [])
+        let indexURL = directory.appendingPathComponent("index.vault")
+        let encoded = try CryptoBox.seal(JSONEncoder().encode(legacy), using: key)
+        try encoded.write(to: indexURL)
+        store.lock()
+        XCTAssertThrowsError(try store.previewURL(for: item))
+        XCTAssertThrowsError(try store.unlock(using: CryptoBox.randomData(count: 32)))
+        XCTAssertEqual(try Data(contentsOf: indexURL), encoded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+        try await store.open(using: key)
+        XCTAssertEqual(try Data(contentsOf: plain), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        store.lock()
+        try await store.open(using: key)
+        XCTAssertEqual(try store.data(for: item), bytes)
+        XCTAssertEqual(store.activeItems.count, 1)
+    }
+
     func testWrongKeyClearsLoadedContent() throws {
         try prepare()
         defer { cleanup() }

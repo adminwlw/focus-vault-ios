@@ -64,7 +64,7 @@ final class VaultInstallationTests: XCTestCase {
         }
     }
 
-    func testEncryptedIndexProtectsMediaEvenWhenPreferencesAreGone() throws {
+    func testExistingIndexPreventsResetEvenWhenPreferencesAreGone() throws {
         try withInstallation { root, defaults, suite, auth in
             try setUpEmptyVault(auth)
             XCTAssertTrue(auth.verify("00123456"))

@@ -101,7 +101,7 @@ struct VaultSetupView: View {
                     }
 
                     Section {
-                        Label(L("媒体会加密保存在 App 内"), systemImage: "lock.shield")
+                        Label(L("媒体仅保存在本机 App 内"), systemImage: "lock.shield")
                         Label(L("从系统照片存入时，默认在校验后请求删除原件，可在存入前关闭"), systemImage: "photo.on.rectangle")
                         Label(L("卸载 App 会删除私人媒体，请先自行导出需要保留的项目"), systemImage: "exclamationmark.triangle")
                         Label(L("在计时时长框输入密码，再点键盘「确认」。输入时数字直接可见。"), systemImage: "timer")

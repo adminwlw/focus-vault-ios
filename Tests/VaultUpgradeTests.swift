@@ -24,7 +24,13 @@ final class VaultUpgradeTests: XCTestCase {
         try bytes.write(to: source)
         let first = try await store.importFile(source, kind: .photo, album: "生活", sourceIdentifier: "source-photo")
         XCTAssertFalse(first.duplicate)
-        XCTAssertEqual(store.items[0].isChunked, true)
+        XCTAssertNil(store.items[0].isChunked)
+        let local = try store.previewURL(for: store.items[0])
+        XCTAssertEqual(try Data(contentsOf: local), bytes)
+        let thumb = try await store.thumbnailData(for: store.items[0])
+        XCTAssertNotNil(UIImage(data: thumb))
+        let index = try Data(contentsOf: root.appendingPathComponent("vault/index.vault"))
+        XCTAssertEqual(try JSONDecoder().decode(VaultIndex.self, from: index).version, 4)
         try store.editMetadata(first.id, name: "周末", note: "海边散步")
         try store.moveToTrash(store.items[0])
         let again = try await store.importFile(source, kind: .photo, album: "家人", sourceIdentifier: "source-photo")
@@ -136,6 +142,10 @@ final class VaultUpgradeTests: XCTestCase {
         let bytes = photo()
         try store.importData(bytes, kind: .photo, originalName: "legacy.png")
         var legacy = store.items[0]
+        let current = try store.previewURL(for: legacy)
+        let legacyFile = current.deletingPathExtension().appendingPathExtension("vault")
+        try CryptoBox.seal(bytes, using: key).write(to: legacyFile)
+        try FileManager.default.removeItem(at: current)
         legacy.contentDigest = nil
         try CryptoBox.seal(JSONEncoder().encode([legacy]), using: key).write(to: root.appendingPathComponent("index.vault"))
         store.lock()
@@ -188,7 +198,7 @@ final class VaultUpgradeTests: XCTestCase {
         let source = root.appendingPathComponent("sample.png")
         try photo().write(to: source)
         let item = try await store.importFile(source, kind: .photo, sourceIdentifier: "fake-source")
-        let encrypted = root.appendingPathComponent("Media/\(item.id.uuidString).vault")
+        let encrypted = try store.previewURL(for: store.items[0])
         try Data("damaged".utf8).write(to: encrypted)
         do { try await store.deleteOriginals(for: [item.id]); XCTFail("Must fail before requesting Photos authorization") }
         catch {}
@@ -329,12 +339,11 @@ final class VaultUpgradeTests: XCTestCase {
         let block = Data(repeating: 73, count: 1_048_576)
         for _ in 0..<1_024 { try output.write(contentsOf: block) }
         try output.close()
-        let key = try CryptoBox.randomData(count: 32)
-        let encrypted = root.appendingPathComponent("encrypted.vault")
+        let localCopy = root.appendingPathComponent("localCopy.vault")
         let restored = root.appendingPathComponent("restored.bin")
         let fingerprint = try await VaultMediaFile.run {
-            let hash = try VaultMediaFile.encrypt(source, to: encrypted, key: key)
-            try VaultMediaFile.decrypt(encrypted, to: restored, key: key)
+            let hash = try VaultMediaFile.copyVerified(source, to: localCopy)
+            try VaultMediaFile.copyVerified(localCopy, to: restored)
             return hash
         }
         let restoredDigest = try await VaultMediaFile.run { try VaultMediaFile.digest(restored) }
@@ -349,9 +358,8 @@ final class VaultUpgradeTests: XCTestCase {
         let source = root.appendingPathComponent("source.bin")
         let destination = root.appendingPathComponent("destination.vault")
         try Data(repeating: 12, count: 2_097_152).write(to: source)
-        let key = try CryptoBox.randomData(count: 32)
         let operation = Task {
-            try await VaultMediaFile.run { try VaultMediaFile.encrypt(source, to: destination, key: key) }
+            try await VaultMediaFile.run { try VaultMediaFile.copyVerified(source, to: destination) }
         }
         operation.cancel()
         do { _ = try await operation.value; XCTFail("Cancelled operation must not succeed") }

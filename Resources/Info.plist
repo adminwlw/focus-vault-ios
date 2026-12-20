@@ -27,7 +27,7 @@
     <key>NSAlarmKitUsageDescription</key>
     <string>Allow the timer to ring when it ends, even while your iPhone is locked, silenced or in a Focus.</string>
     <key>NSCameraUsageDescription</key>
-    <string>Take photos directly into your encrypted Private Space.</string>
+    <string>Take photos directly into your Private Space.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>Verify your identity to open Private Space only when you request biometric access.</string>
     <key>NSPhotoLibraryUsageDescription</key>

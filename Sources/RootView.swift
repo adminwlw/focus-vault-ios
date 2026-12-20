@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showVault = false
+    @State private var opening: Task<Void, Never>?
     @State private var launchMode: VaultLaunchMode?
     @State private var setupMode: VaultLaunchMode?
     @State private var startupError: String?
@@ -53,10 +54,17 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
             // Keep the presenter alive while UIKit dismisses any nested sheets.
-            VaultView(onLock: lockVault)
+            Group {
+                if vaultStore.isLoaded {
+                    VaultView(onLock: lockVault)
+                } else {
+                    ZStack {
+                        Sky.paper.ignoresSafeArea()
+                        ProgressView()
+                    }
+                }
+            }
                 .privacySensitive()
-                .opacity(vaultStore.isLoaded ? 1 : 0)
-                .allowsHitTesting(vaultStore.isLoaded)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                     lockForBackground()
                 }
@@ -105,25 +113,33 @@ struct RootView: View {
 
     private func openUnlockedVault() {
         guard launchMode == .existing, authStore.isUnlocked else { return }
-        do {
-            try vaultStore.unlock(using: authStore.vaultKey())
-            #if DEBUG
-            try UITestFixtures.seedMedia(in: vaultStore)
-            #endif
-            showVault = true
-        } catch {
-            authStore.lock()
-            vaultStore.lock()
-            vaultError = error.localizedDescription
+        guard !showVault else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { showVault = true }
+        opening = Task { @MainActor in
+            do {
+                try Task.checkCancellation()
+                try await vaultStore.open(using: authStore.vaultKey())
+                #if DEBUG
+                try UITestFixtures.seedMedia(in: vaultStore)
+                #endif
+            } catch {
+                guard !Task.isCancelled else { return }
+                lockVault()
+                vaultError = error.localizedDescription
+            }
         }
     }
 
     private func lockVault() {
         // Scene, application and dismissal callbacks can all describe one exit.
         guard showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
+        opening?.cancel()
+        opening = nil
         showVault = false
         authStore.lock()
-        if vaultStore.isLoaded { vaultStore.lock() }
+        vaultStore.lock()
     }
 }
 

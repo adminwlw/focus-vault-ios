@@ -68,14 +68,8 @@ struct VaultView: View {
                 && (mediaFilter == nil || item.mediaKind == mediaFilter)
                 && item.matches(query: searchText, dateScope: dateScope, day: selectedDay)
         }
-        return filtered.sorted { lhs, rhs in
-            switch sortOrder {
-            case .importedNewest:
-                lhs.importedAt > rhs.importedAt
-            case .capturedNewest:
-                (lhs.capturedAt ?? lhs.importedAt) > (rhs.capturedAt ?? rhs.importedAt)
-            }
-        }
+        guard sortOrder == .capturedNewest else { return filtered }
+        return filtered.sorted { ($0.capturedAt ?? $0.importedAt) > ($1.capturedAt ?? $1.importedAt) }
     }
 
     var body: some View {
@@ -690,7 +684,7 @@ struct VaultView: View {
 
     private var emptyDescription: String {
         if hasFilters { return L("换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。") }
-        return L("照片和视频会加密保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。")
+        return L("照片和视频会保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。")
     }
 
     private func tryAction(_ action: () throws -> Void) {
@@ -862,7 +856,7 @@ struct VaultGridCell: View {
             .contentShape(Rectangle())
             .task(id: item.id) {
                 image = nil
-                if let data = try? store.thumbnailData(for: item) { image = UIImage(data: data) }
+                if let data = try? await store.thumbnailData(for: item) { image = UIImage(data: data) }
             }
             .accessibilityLabel("\(item.mediaKind == .photo ? L("单张照片") : L("单个视频"))\(L("朗读分隔符"))\(item.title)")
             .accessibilityValue([item.albumName, item.note, item.importedAt.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: L("朗读分隔符")))
@@ -887,7 +881,6 @@ struct VaultDetailView: View {
     @State private var image: UIImage?
     @State private var photoFocus: CGPoint?
     @State private var player: AVPlayer?
-    @State private var videoFile: VaultExport?
     @State private var shareFiles: VaultExport?
     @State private var confirmExport = false
     @State private var exportDestination: VaultExportDestination?
@@ -1131,14 +1124,10 @@ struct VaultDetailView: View {
 
     private func load(_ item: VaultItem) async {
         do {
-            if item.mediaKind == .video, videoFile != nil, player != nil { return }
-            let preview = try await store.exportFiles([item.id])
-            guard let url = preview.urls.first, !Task.isCancelled, itemID == item.id, store.isLoaded else {
-                preview.cleanup()
-                return
-            }
+            if item.mediaKind == .video, player != nil { return }
+            let url = try store.previewURL(for: item)
+            guard !Task.isCancelled, itemID == item.id else { return }
             if item.mediaKind == .photo {
-                defer { preview.cleanup() }
                 let data = try await VaultMediaFile.run { try Data(contentsOf: url) }
                 guard !Task.isCancelled, itemID == item.id, store.isLoaded else { return }
                 guard let decoded = UIImage(data: data) else {
@@ -1146,7 +1135,6 @@ struct VaultDetailView: View {
                 }
                 image = decoded
             } else {
-                videoFile = preview
                 player = VaultPlayback.makePlayer(url: url)
             }
         } catch is CancellationError {} catch {
@@ -1170,8 +1158,6 @@ struct VaultDetailView: View {
     private func releaseVideo() {
         player?.pause()
         player = nil
-        videoFile?.cleanup()
-        videoFile = nil
     }
 
     private func tryAction(_ action: () throws -> Void) {

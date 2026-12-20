@@ -66,7 +66,7 @@ struct VaultOriginalsView: View {
                                     }
                                     Button(L("取消"), role: .cancel) {}
                                 } message: {
-                                    Text(L("加密副本保留。删除会影响启用 iCloud 照片的其他设备，仍需自行核对系统最近删除。"))
+                                    Text(L("本地副本保留。删除会影响启用 iCloud 照片的其他设备，仍需自行核对系统最近删除。"))
                                 }
                             }
                         }

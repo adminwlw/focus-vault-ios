@@ -14,7 +14,7 @@ enum AppSecurityError: LocalizedError {
         case .keychain(let status):
             return L("系统钥匙串操作失败（%@）。", String(describing: status))
         case .invalidCiphertext:
-            return L("加密数据已损坏或无法读取。")
+            return L("本地数据已损坏或无法读取。")
         case .keyDerivationFailed:
             return L("密钥生成失败。")
         }
@@ -82,12 +82,15 @@ enum CryptoBox {
         return data
     }
 
+    #if DEBUG
     static func seal(_ data: Data, using keyData: Data) throws -> Data {
         let key = SymmetricKey(data: keyData)
         let sealed = try AES.GCM.seal(data, using: key)
         guard let combined = sealed.combined else { throw AppSecurityError.invalidCiphertext }
         return combined
     }
+
+    #endif
 
     static func open(_ data: Data, using keyData: Data) throws -> Data {
         do {

@@ -34,13 +34,17 @@ final class VaultStore: ObservableObject {
     private let thumbnailURL: URL
     private let indexURL: URL
     private let exportURL: URL
-    private var keyData: Data?
+    private var installationID: Data?
+    private var maintenance: Task<Void, Never>?
     private var sessionID = UUID()
     private var importTask: Task<VaultImportResult, Never>?
     private var failedSelections: [PhotosPickerItem] = []
     private var lastImportAlbum: String?
 
-    @Published private(set) var items: [VaultItem] = []
+    @Published private(set) var items: [VaultItem] = [] {
+        didSet { activeItems = items.filter { $0.deletedAt == nil }.sorted { $0.importedAt > $1.importedAt } }
+    }
+    private(set) var activeItems: [VaultItem] = []
     @Published private(set) var albums: [String] = []
     @Published private(set) var isLoaded = false
     @Published private(set) var isBusy = false
@@ -59,10 +63,6 @@ final class VaultStore: ObservableObject {
         PickedVaultFile.cleanupInterruptedCopies()
     }
 
-    var activeItems: [VaultItem] {
-        items.filter { $0.deletedAt == nil }.sorted { $0.importedAt > $1.importedAt }
-    }
-
     var deletedItems: [VaultItem] {
         items.filter { $0.deletedAt != nil }.sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
@@ -71,38 +71,46 @@ final class VaultStore: ObservableObject {
         activeItems.filter { $0.originalState != .notInLibrary && $0.originalState != .deletionSucceeded && $0.originalState != .retained }
     }
 
+    #if DEBUG
     func unlock(using key: Data) throws {
         lock()
-        do {
-            sessionID = UUID()
-            keyData = key
-            let local = try VaultLocalState.inspect(rootURL, manager: fileManager)
-            try prepareDirectories()
-            if local == .indexed {
-                let encrypted = try Data(contentsOf: indexURL)
-                let plaintext = try CryptoBox.open(encrypted, using: key)
-                if let index = try? JSONDecoder().decode(VaultIndex.self, from: plaintext) {
-                    guard (2...3).contains(index.version) else { throw ValidationError(L("相册数据版本暂不受支持。")) }
-                    items = index.items
-                    albums = index.albums
-                } else {
-                    items = try JSONDecoder().decode([VaultItem].self, from: plaintext)
-                    albums = Array(Set(items.compactMap(\.albumName))).sorted()
-                }
-            } else {
-                items = []
-                albums = []
-            }
-            try purgeExpiredTrash()
-            try cleanupOrphanedMedia()
-            isLoaded = true
-        } catch {
-            lock()
-            throw error
+        publish(try LocalVaultFiles.load(root: rootURL, key: key))
+    }
+    #endif
+
+    func open(using key: Data) async throws {
+        lock()
+        let opening = sessionID
+        let root = rootURL
+        let index = try await VaultMediaFile.run { try LocalVaultFiles.load(root: root, key: key) }
+        try Task.checkCancellation()
+        guard sessionID == opening else { throw CancellationError() }
+        publish(index)
+    }
+
+    private func publish(_ index: VaultIndex) {
+        installationID = index.installationID
+        items = index.items
+        albums = index.albums
+        isLoaded = true
+        let session = sessionID
+        let root = rootURL
+        let snapshot = index.items
+        let cutoff = Date()
+        maintenance = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 750_000_000) } catch { return }
+            guard let self, self.sessionID == session, !Task.isCancelled else { return }
+            do { try self.purgeExpiredTrash() } catch { self.errorMessage = error.localizedDescription }
+            guard !snapshot.isEmpty else { return }
+            await Task.detached(priority: .utility) {
+                LocalVaultFiles.cleanStaleFiles(root: root, items: snapshot, before: cutoff)
+            }.value
         }
     }
 
     func lock() {
+        maintenance?.cancel()
+        maintenance = nil
         importTask?.cancel()
         importTask = nil
         importProgress = nil
@@ -113,7 +121,7 @@ final class VaultStore: ObservableObject {
         isBusy = false
         items = []
         albums = []
-        keyData = nil
+        installationID = nil
         isLoaded = false
         errorMessage = nil
         try? fileManager.removeItem(at: exportURL)
@@ -186,7 +194,7 @@ final class VaultStore: ObservableObject {
 
     func importFile(_ source: URL, kind: VaultMediaKind, album: String? = nil,
                     sourceIdentifier: String? = nil, fromFiles: Bool = false) async throws -> (id: UUID, duplicate: Bool) {
-        guard let keyData, isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
+        guard isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
         let album = try album.map { try validAlbumName($0) }
         let session = sessionID
         let sourceSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -201,9 +209,9 @@ final class VaultStore: ObservableObject {
         // Older indexes have no fingerprint; compare only candidates of the same size and type.
         for candidate in items.filter({ $0.mediaKind == kind && $0.byteCount == info.size }) {
             if let known = candidate.contentDigest, known != info.digest { continue }
-            let file = mediaFileURL(for: candidate.id)
+            let file = mediaFileURL(for: candidate)
             let hash: String
-            do { hash = try await VaultMediaFile.run { try VaultMediaFile.decryptedDigest(file, key: keyData, requireChunked: candidate.isChunked == true) } }
+            do { hash = try await VaultMediaFile.run { try VaultMediaFile.digest(file) } }
             catch is CancellationError { throw CancellationError() }
             catch { continue }
             guard sessionID == session, isLoaded else { throw CancellationError() }
@@ -223,14 +231,14 @@ final class VaultStore: ObservableObject {
                              byteCount: info.size, albumName: album, isFavorite: false, deletedAt: nil,
                              contentDigest: info.digest, sourceIdentifier: sourceIdentifier,
                              originalState: fromFiles ? .notInLibrary : (sourceIdentifier == nil ? .unknown : .kept),
-                             originalCheckedAt: Date(), videoDuration: info.duration, isChunked: true)
-        let destination = mediaFileURL(for: item.id)
+                             originalCheckedAt: Date(), videoDuration: info.duration)
+        let destination = mediaFileURL(for: item)
         do {
-            let writtenDigest = try await VaultMediaFile.run { try VaultMediaFile.encrypt(source, to: destination, key: keyData) }
+            let writtenDigest = try await VaultMediaFile.run { try VaultMediaFile.copyVerified(source, to: destination) }
             guard sessionID == session, isLoaded else { throw CancellationError() }
             guard writtenDigest == info.digest else { throw ValidationError(L("导入期间文件发生变化，原件已保留。")) }
             if let thumbnail = info.thumbnail {
-                try protectedWrite(try CryptoBox.seal(thumbnail, using: keyData), to: thumbnailFileURL(for: item.id))
+                try protectedWrite(thumbnail, to: thumbnailFileURL(for: item.id))
             }
             try commit(items + [item], albums: albums + (album.map { [$0] } ?? []))
             return (item.id, false)
@@ -292,10 +300,10 @@ final class VaultStore: ObservableObject {
               targets.allSatisfy({ $0.sourceIdentifier?.isEmpty == false && $0.originalState != .deletionSucceeded }) else {
             throw ValidationError(L("部分项目无法定位，请在系统「照片」中核对。"))
         }
-        guard let keyData, isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
+        guard isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
         for item in targets {
-            let file = mediaFileURL(for: item.id)
-            let hash = try await VaultMediaFile.run { try VaultMediaFile.decryptedDigest(file, key: keyData, requireChunked: item.isChunked == true) }
+            let file = mediaFileURL(for: item)
+            let hash = try await VaultMediaFile.run { try VaultMediaFile.digest(file) }
             guard let expected = item.contentDigest, expected == hash else { throw AppSecurityError.invalidCiphertext }
             guard sessionID == session, isLoaded else { throw CancellationError() }
         }
@@ -392,7 +400,7 @@ final class VaultStore: ObservableObject {
         album: String? = nil,
         originalState: OriginalState? = nil
     ) throws -> UUID {
-        guard let keyData else { throw ValidationError(L("私人空间尚未解锁。")) }
+        guard isLoaded else { throw ValidationError(L("私人空间尚未解锁。")) }
         guard !data.isEmpty else { throw ValidationError(L("导入项目为空。")) }
         let decodedImage = kind == .photo ? UIImage(data: data) : nil
         if kind == .photo, decodedImage == nil { throw ValidationError(L("照片格式无法读取。")) }
@@ -410,19 +418,18 @@ final class VaultStore: ObservableObject {
             originalState: originalState,
             originalCheckedAt: originalState == nil ? nil : Date()
         )
-        let encrypted = try CryptoBox.seal(data, using: keyData)
-        let mediaFile = mediaFileURL(for: item.id)
+        let mediaFile = mediaFileURL(for: item)
         do {
-            try protectedWrite(encrypted, to: mediaFile)
-            let stored = try CryptoBox.open(Data(contentsOf: mediaFile), using: keyData)
+            try protectedWrite(data, to: mediaFile)
+            let stored = try Data(contentsOf: mediaFile)
             guard stored == data else { throw ValidationError(L("写入后的媒体校验失败。")) }
             if let decodedImage, let thumbnail = thumbnailData(from: decodedImage) {
                 try protectedWrite(
-                    try CryptoBox.seal(thumbnail, using: keyData),
+                    thumbnail,
                     to: thumbnailFileURL(for: item.id)
                 )
             }
-            if kind == .video { item.videoDuration = try createVideoThumbnail(data, id: item.id, key: keyData) }
+            if kind == .video { item.videoDuration = try createVideoThumbnail(mediaFile, id: item.id) }
             try commit(items + [item], albums: albums + (album.map { [$0] } ?? []))
             return item.id
         } catch {
@@ -433,35 +440,36 @@ final class VaultStore: ObservableObject {
     }
 
     func data(for item: VaultItem) throws -> Data {
-        guard let keyData else { throw ValidationError(L("私人空间尚未解锁。")) }
-        let data = try VaultMediaFile.data(mediaFileURL(for: item.id), key: keyData, requireChunked: item.isChunked == true)
+        guard isLoaded else { throw ValidationError(L("私人空间尚未解锁。")) }
+        let data = try Data(contentsOf: mediaFileURL(for: item))
         if let expected = item.contentDigest {
             guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == expected else { throw AppSecurityError.invalidCiphertext }
         }
         return data
     }
 
-    func thumbnailData(for item: VaultItem) throws -> Data {
-        guard let keyData else { throw ValidationError(L("私人空间尚未解锁。")) }
+    func thumbnailData(for item: VaultItem) async throws -> Data {
+        guard isLoaded else { throw CancellationError() }
+        let session = sessionID
         let url = thumbnailFileURL(for: item.id)
-        guard fileManager.fileExists(atPath: url.path) else {
-            if item.mediaKind == .video { throw ValidationError(L("视频尚无预览图。")) }
-            return try data(for: item)
+        let original = mediaFileURL(for: item)
+        let bytes = try await VaultMediaFile.run {
+            if let data = try? Data(contentsOf: url) { return data }
+            guard item.mediaKind == .photo else { throw ValidationError(L("视频尚无预览图。")) }
+            return try Data(contentsOf: original)
         }
-        return try CryptoBox.open(Data(contentsOf: url), using: keyData)
+        try Task.checkCancellation()
+        guard sessionID == session, isLoaded else { throw CancellationError() }
+        return bytes
     }
 
-    func temporaryExport(for item: VaultItem) throws -> URL {
-        guard let keyData else { throw ValidationError(L("请先解锁私人空间。")) }
-        try fileManager.createDirectory(at: exportURL, withIntermediateDirectories: true)
-        let safeName = URL(fileURLWithPath: item.originalName).lastPathComponent
-        let url = exportURL.appendingPathComponent("\(item.id.uuidString)-\(safeName)")
-        if !fileManager.fileExists(atPath: url.path) { try VaultMediaFile.decrypt(mediaFileURL(for: item.id), to: url, key: keyData, requireChunked: item.isChunked == true) }
-        return url
+    func previewURL(for item: VaultItem) throws -> URL {
+        guard isLoaded, items.contains(where: { $0.id == item.id }) else { throw CancellationError() }
+        return mediaFileURL(for: item)
     }
 
     func exportFiles(_ ids: Set<UUID>) async throws -> VaultExport {
-        guard let keyData, isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
+        guard isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
         let session = sessionID
         let targets = items.filter { ids.contains($0.id) }
         guard !ids.isEmpty, targets.count == ids.count else {
@@ -474,12 +482,12 @@ final class VaultStore: ObservableObject {
         var files: [VaultExport.File] = []
         do {
             for item in targets {
-                let source = mediaFileURL(for: item.id)
+                let source = mediaFileURL(for: item)
                 let originalExtension = URL(fileURLWithPath: item.originalName).pathExtension
                 let base = URL(fileURLWithPath: item.title).deletingPathExtension().lastPathComponent
                 let name = String(base.prefix(80)) + "-" + String(item.id.uuidString.prefix(8))
                 let output = folder.appendingPathComponent(name).appendingPathExtension(originalExtension)
-                let hash = try await VaultMediaFile.run { try VaultMediaFile.decrypt(source, to: output, key: keyData, requireChunked: item.isChunked == true) }
+                let hash = try await VaultMediaFile.run { try VaultMediaFile.copyVerified(source, to: output) }
                 if let expected = item.contentDigest, expected != hash { throw AppSecurityError.invalidCiphertext }
                 try Task.checkCancellation()
                 guard sessionID == session, isLoaded else { throw CancellationError() }
@@ -631,21 +639,11 @@ final class VaultStore: ObservableObject {
         try commit(items.filter { !ids.contains($0.id) }, albums: albums)
         var failed = false
         for item in removing {
-            for url in [mediaFileURL(for: item.id), thumbnailFileURL(for: item.id)] where fileManager.fileExists(atPath: url.path) {
+            for url in [mediaFileURL(for: item), thumbnailFileURL(for: item.id)] where fileManager.fileExists(atPath: url.path) {
                 do { try fileManager.removeItem(at: url) } catch { failed = true }
             }
         }
-        if failed { throw ValidationError(L("项目已移出列表，部分加密文件未能清理；下次解锁时会重试。")) }
-    }
-
-    private func cleanupOrphanedMedia() throws {
-        let retained = Set(items.map { $0.id.uuidString + ".vault" })
-        for directory in [mediaURL, thumbnailURL] {
-            for url in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                where url.pathExtension == "partial" || (url.pathExtension == "vault" && !retained.contains(url.lastPathComponent)) {
-                try fileManager.removeItem(at: url)
-            }
-        }
+        if failed { throw ValidationError(L("项目已移出列表，部分本地文件未能清理；下次解锁时会重试。")) }
     }
 
     private func update(_ id: UUID, mutation: (inout VaultItem) -> Void) throws {
@@ -656,10 +654,10 @@ final class VaultStore: ObservableObject {
     }
 
     private func commit(_ updated: [VaultItem], albums updatedAlbums: [String]) throws {
-        guard let keyData else { throw ValidationError(L("私人空间尚未解锁。")) }
+        guard isLoaded, let installationID else { throw ValidationError(L("私人空间尚未解锁。")) }
         let sortedAlbums = Array(Set(updatedAlbums)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        let plaintext = try JSONEncoder().encode(VaultIndex(items: updated, albums: sortedAlbums))
-        try protectedWrite(try CryptoBox.seal(plaintext, using: keyData), to: indexURL)
+        let plaintext = try JSONEncoder().encode(VaultIndex(installationID: installationID, items: updated, albums: sortedAlbums))
+        try protectedWrite(plaintext, to: indexURL)
         items = updated
         albums = sortedAlbums
     }
@@ -671,28 +669,17 @@ final class VaultStore: ObservableObject {
         try removePermanently(expired)
     }
 
-    private func prepareDirectories() throws {
-        try fileManager.createDirectory(at: mediaURL, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: thumbnailURL, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: exportURL, withIntermediateDirectories: true)
-        try fileManager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: rootURL.path)
-        var root = rootURL
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try root.setResourceValues(values)
-    }
-
     private func protectedWrite(_ data: Data, to url: URL) throws {
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         try fileManager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 
-    private func mediaFileURL(for id: UUID) -> URL {
-        mediaURL.appendingPathComponent("\(id.uuidString).vault")
+    private func mediaFileURL(for item: VaultItem) -> URL {
+        mediaURL.appendingPathComponent(LocalVaultFiles.name(item))
     }
 
     private func thumbnailFileURL(for id: UUID) -> URL {
-        thumbnailURL.appendingPathComponent("\(id.uuidString).vault")
+        thumbnailURL.appendingPathComponent(id.uuidString + ".jpg")
     }
 
     private func thumbnailData(from image: UIImage) -> Data? {
@@ -706,10 +693,7 @@ final class VaultStore: ObservableObject {
     }
 
     @discardableResult
-    private func createVideoThumbnail(_ data: Data, id: UUID, key: Data) throws -> Double? {
-        let url = exportURL.appendingPathComponent("\(id.uuidString).mov")
-        try protectedWrite(data, to: url)
-        defer { try? fileManager.removeItem(at: url) }
+    private func createVideoThumbnail(_ url: URL, id: UUID) throws -> Double? {
         let asset = AVURLAsset(url: url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
@@ -717,7 +701,7 @@ final class VaultStore: ObservableObject {
         // A missing preview does not invalidate a successfully copied video.
         if let frame = try? generator.copyCGImage(at: .zero, actualTime: nil),
            let thumbnail = UIImage(cgImage: frame).jpegData(compressionQuality: 0.82) {
-            try protectedWrite(try CryptoBox.seal(thumbnail, using: key), to: thumbnailFileURL(for: id))
+            try protectedWrite(thumbnail, to: thumbnailFileURL(for: id))
         }
         let duration = CMTimeGetSeconds(asset.duration)
         return duration.isFinite && duration > 0 ? duration : nil
