@@ -52,7 +52,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.15"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "26"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "27"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
@@ -75,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TimeDen-iOS-0.4.15-build-26
+          name: TimeDen-iOS-0.4.15-build-27
           path: |
             build/TimeDen-0.4.15-unsigned.ipa
             build/TimeDen-0.4.15-unsigned.ipa.sha256

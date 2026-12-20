@@ -243,16 +243,14 @@ struct FocusView: View {
         ZStack {
             SkyDial(fraction: dialFraction, tracking: dialDraft)
             VStack(spacing: side < 240 ? 4 : 7) {
-                HStack(spacing: 4) {
-                    TextField(L("计时"), text: $taskName)
-                        .multilineTextAlignment(.center)
-                        .submitLabel(.done)
-                        .focused($focusedField, equals: .taskName)
-                        .frame(width: min(140, max(66, side - 110))).disabled(!isEditable || entryPractice)
-                        .accessibilityIdentifier("timer-name")
-                    if isEditable && !entryPractice { Image(systemName: "pencil").font(.footnote) }
-                }
-                .font(.subheadline).foregroundStyle(.secondary)
+                TextField(L("计时"), text: $taskName)
+                    .multilineTextAlignment(.center)
+                    .submitLabel(.done)
+                    .focused($focusedField, equals: .taskName)
+                    .frame(width: min(140, max(66, side - 110)))
+                    .disabled(!isEditable || entryPractice)
+                    .accessibilityIdentifier("timer-name")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 Text(formattedTime(dialSeconds))
                     .font(.system(size: min(timerTextSize, side * 0.245), weight: .thin, design: .rounded))
                     .monospacedDigit().minimumScaleFactor(0.35).lineLimit(1)

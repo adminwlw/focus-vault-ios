@@ -400,6 +400,10 @@ final class FocusVaultUITests: XCTestCase {
         app.buttons["setup-create"].tap()
         XCTAssertTrue(app.buttons["暂不练习"].waitForExistence(timeout: 12))
         app.buttons["暂不练习"].tap()
+        let nameField = app.textFields["timer-name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        XCTAssertEqual(nameField.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1)
+        keepScreenshot("timer-centered-title")
         replaceText(in: app.textFields["timer-duration"], with: code)
         app.buttons["timer-confirm-input"].tap()
 
