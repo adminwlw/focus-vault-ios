@@ -54,10 +54,10 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
-    func testInlineVaultLocksWhenBackgrounded() {
+    func testVaultLocksWithManagementOpen() {
         let app = XCUIApplication()
         let code = "00837624"
-        app.launchArguments = ["-ui-reset-state", "-ui-inline-vault", "-ui-seed-media"]
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
         launch(app)
         for id in ["setup-passcode", "setup-confirmation"] {
             let field = app.secureTextFields[id]

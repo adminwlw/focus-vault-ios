@@ -7,7 +7,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showVault = false
-    @State private var inlineVault = false
     @State private var opening: Task<Void, Never>?
     @State private var launchMode: VaultLaunchMode?
     @State private var setupMode: VaultLaunchMode?
@@ -27,8 +26,8 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label(L("设置"), systemImage: "gearshape") }
         }
-        .allowsHitTesting(launchMode == .existing && !inlineVault)
-        .accessibilityHidden(launchMode != .existing || inlineVault)
+        .allowsHitTesting(launchMode == .existing)
+        .accessibilityHidden(launchMode != .existing)
         .overlay {
             if let startupError {
                 VStack(spacing: 20) {
@@ -52,15 +51,6 @@ struct RootView: View {
                 setupMode = nil
             }
             .interactiveDismissDisabled(true)
-        }
-        .overlay {
-            // Face ID may still be dismissing its system UI. No second UIKit presentation.
-            if inlineVault {
-                vaultContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Sky.paper.ignoresSafeArea())
-                    .transition(.identity)
-            }
         }
         .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
             vaultContent
@@ -95,16 +85,19 @@ struct RootView: View {
     }
 
     private var vaultContent: some View {
-        Group {
-            if vaultStore.isLoaded && authStore.isUnlocked {
-                VaultView(onLock: lockVault)
-                    .onAppear { authStore.recordAppearance() }
-            } else {
-                ZStack {
-                    Sky.paper.ignoresSafeArea()
-                    ProgressView()
-                }
-            }
+        let visible = vaultStore.isLoaded && authStore.isUnlocked
+        // Never tear down the presenter underneath a dismissing management or preview sheet.
+        return ZStack {
+            Sky.paper.ignoresSafeArea()
+            VaultView(onLock: lockVault)
+                .opacity(visible ? 1 : 0)
+                .allowsHitTesting(visible)
+                .accessibilityHidden(!visible)
+            if !visible && authStore.isUnlocked { ProgressView() }
+        }
+        .onAppear { if visible { authStore.recordAppearance() } }
+        .onChange(of: visible) { loaded in
+            if loaded { authStore.recordAppearance() }
         }
         .privacySensitive()
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
@@ -132,18 +125,10 @@ struct RootView: View {
 
     private func openUnlockedVault() {
         guard launchMode == .existing, authStore.isUnlocked, scenePhase != .background else { return }
-        guard !showVault, !inlineVault else { return }
+        guard !showVault else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            #if DEBUG && targetEnvironment(simulator)
-            let inline = authStore.usedBiometrics || ProcessInfo.processInfo.arguments.contains("-ui-inline-vault")
-            #else
-            let inline = authStore.usedBiometrics
-            #endif
-            if inline { inlineVault = true }
-            else { showVault = true }
-        }
+        withTransaction(transaction) { showVault = true }
         opening = Task { @MainActor in
             do {
                 try Task.checkCancellation()
@@ -162,11 +147,10 @@ struct RootView: View {
 
     private func lockVault() {
         // Scene, application and dismissal callbacks can all describe one exit.
-        guard showVault || inlineVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
+        guard showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
         opening?.cancel()
         opening = nil
         showVault = false
-        inlineVault = false
         authStore.lock()
         vaultStore.lock()
     }
