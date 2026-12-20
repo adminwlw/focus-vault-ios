@@ -67,7 +67,8 @@ enum UITestFixtures {
                 throw ValidationError("Media verification failed")
             }
             for item in store.activeItems {
-                guard UIImage(data: try store.thumbnailData(for:item)) != nil else {
+                let thumbnail = VaultLocalState.location().appendingPathComponent("Thumbnails").appendingPathComponent(item.id.uuidString + ".jpg")
+                guard UIImage(data: try Data(contentsOf: thumbnail)) != nil else {
                     throw ValidationError("Missing thumbnail")
                 }
             }
