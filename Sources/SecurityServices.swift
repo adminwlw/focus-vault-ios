@@ -286,6 +286,14 @@ final class VaultAuthStore: ObservableObject {
     }
 
     func checkEntry(_ passcode: String, quietly: Bool = true) -> EntryCheck {
+        checkEntry(passcode, quietly: quietly, allowUnlock: true)
+    }
+
+    func canDisplayDuration(_ input: String) -> Bool {
+        !Self.isValidPasscode(input) || checkEntry(input, quietly: true, allowUnlock: false) == .mismatch
+    }
+
+    private func checkEntry(_ passcode: String, quietly: Bool, allowUnlock: Bool) -> EntryCheck {
         guard Date() >= nextAllowedAttempt else { return .unavailable }
         do {
             guard
@@ -301,6 +309,7 @@ final class VaultAuthStore: ObservableObject {
             }
             let matches = CryptoBox.constantTimeEqual(candidate, record.digest)
             if matches {
+                guard allowUnlock else { return .unavailable }
                 if record.iterations == nil { try upgradeLegacyPasscode(passcode) }
                 isUnlocked = true
                 failedAttempts = 0

@@ -51,8 +51,8 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.13"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "24"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.14"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "25"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
@@ -68,19 +68,31 @@ jobs:
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.13-unsigned.ipa
-          shasum -a 256 build/TimeDen-0.4.13-unsigned.ipa > build/TimeDen-0.4.13-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.14-unsigned.ipa
+          shasum -a 256 build/TimeDen-0.4.14-unsigned.ipa > build/TimeDen-0.4.14-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TimeDen-iOS-0.4.13-build-24
+          name: TimeDen-iOS-0.4.14-build-25
           path: |
-            build/TimeDen-0.4.13-unsigned.ipa
-            build/TimeDen-0.4.13-unsigned.ipa.sha256
+            build/TimeDen-0.4.14-unsigned.ipa
+            build/TimeDen-0.4.14-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Check timer keyboard and passcode protection
+        if: contains(github.event.head_commit.message, '[timer-tests]')
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/timer-devices.json
+          UDID=$(python3 -c 'import json; d=json.load(open("build/timer-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
+            -parallel-testing-enabled NO -only-testing:FocusVaultTests/FocusVaultTests/testFourDigitCodesPreserveZerosAndKeepExistingMediaKey -only-testing:FocusVaultUITests/FocusVaultUITests/testDurationKeyboardAndPreviewLock \
+            -resultBundlePath build/Timer.xcresult 2>&1 | tee build/timer.log
 
       - name: Verify English and Chinese interfaces
         if: inputs.run_tests == true

@@ -65,15 +65,23 @@ final class FocusVaultTests: XCTestCase {
         try auth.create(passcode: "0042", confirmation: "0042", hint: "")
         let key = try auth.vaultKey()
         auth.lock()
+        XCTAssertFalse(auth.canDisplayDuration("0042"))
+        XCTAssertFalse(auth.isUnlocked)
         XCTAssertFalse(auth.verify("42", quietly: true))
         XCTAssertTrue(auth.verify("0042", quietly: true))
         try auth.changePasscode(current: "0042", new: "1080", confirmation: "1080", hint: "")
         auth.lock()
+        XCTAssertFalse(auth.canDisplayDuration("1080"))
+        XCTAssertFalse(auth.isUnlocked)
+        XCTAssertTrue(auth.canDisplayDuration("60"))
+        XCTAssertTrue(auth.canDisplayDuration("1440"))
         XCTAssertEqual(auth.checkEntry("1080"), .unlocked)
         XCTAssertEqual(try auth.vaultKey(), key)
         auth.lock()
         for _ in 0..<5 { XCTAssertEqual(auth.checkEntry("9876"), .mismatch) }
         XCTAssertEqual(auth.checkEntry("1080"), .unavailable)
+        XCTAssertFalse(auth.canDisplayDuration("1440"))
+        XCTAssertTrue(auth.canDisplayDuration("60"))
     }
 
     func testDialMapsClockwiseToOneDayWithoutWrapping() {

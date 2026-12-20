@@ -61,7 +61,7 @@ struct FocusView: View {
                             .fontWeight(.semibold)
                             .accessibilityIdentifier("timer-confirm-input")
                         Spacer()
-                        Button(L("完成")) { cancelInput() }
+                        Button(L("完成")) { finishDurationInput() }
                     } else {
                         Button(L("完成")) { cancelInput() }
                         Spacer()
@@ -390,6 +390,14 @@ struct FocusView: View {
         let remainder = seconds % 60
         if hours > 0 { return String(format: "%02d:%02d:%02d", hours, minutes, remainder) }
         return String(format: "%02d:%02d", minutes, remainder)
+    }
+
+    private func finishDurationInput() {
+        defer { cancelInput() }
+        guard !entryPractice, isEditable,
+              let minutes = FocusTimerState.minutes(from: durationInput),
+              authStore.canDisplayDuration(durationInput) else { return }
+        confirmedMinutes = minutes
     }
 
     private func submitInput(start: Bool) {

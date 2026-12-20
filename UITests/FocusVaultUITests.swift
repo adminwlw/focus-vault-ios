@@ -56,7 +56,7 @@ final class FocusVaultUITests: XCTestCase {
 
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
-        let passcode = "00837624"
+        let passcode = "1080"
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
         launch(app)
         for id in ["setup-passcode", "setup-confirmation"] {
@@ -75,6 +75,14 @@ final class FocusVaultUITests: XCTestCase {
         let done = app.toolbars.buttons["完成"]
         let confirm = app.buttons["timer-confirm-input"]
         let keyboard = app.keyboards.firstMatch
+        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "60"), (passcode, "60"), ("1440", "1440")] {
+            replaceText(in: duration, with: input)
+            done.tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(duration.value as? String, expected)
+            XCTAssertTrue(start.isHittable)
+            XCTAssertFalse(app.buttons["vault-lock"].exists)
+        }
         replaceText(in: duration, with: "1234")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(start.isHittable)
