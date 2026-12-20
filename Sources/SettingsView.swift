@@ -31,9 +31,10 @@ struct SettingsView: View {
             Form {
                 Section {
                     VStack(spacing: 14) {
-                        Image(systemName: "timer").font(.system(size: 54, weight: .light))
-                            .foregroundStyle(.white).frame(width: 92, height: 92)
-                            .background(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
+                        Image("TimeDen89D")
+                            .resizable().scaledToFit().frame(width: 92, height: 92)
+                            .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                            .accessibilityHidden(true)
                             .shadow(color: Sky.blue.opacity(0.25), radius: 12, y: 8)
                         Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Time Den").font(.title2.bold())
                         Text(L("版本 %@", String(describing: versionLabel))).font(.subheadline).foregroundStyle(.secondary)

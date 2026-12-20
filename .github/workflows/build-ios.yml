@@ -28,6 +28,12 @@ jobs:
       - name: Generate Xcode project
         run: bash .github/generate-project.sh
 
+      - name: Verify approved 89D artwork
+        run: |
+          ICON=Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          echo "ca8231474b037b85d93891bb61aa3d63f29df551ae954d80533eec7d00d42ad1  $ICON" | shasum -a 256 -c -
+          cmp "$ICON" Resources/Assets.xcassets/TimeDen89D.imageset/TimeDen89D.png
+
       - name: Build device app without signing
         id: device_build
         continue-on-error: true
@@ -52,7 +58,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.15"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "27"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "28"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
@@ -75,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TimeDen-iOS-0.4.15-build-27
+          name: TimeDen-iOS-0.4.15-build-28
           path: |
             build/TimeDen-0.4.15-unsigned.ipa
             build/TimeDen-0.4.15-unsigned.ipa.sha256
