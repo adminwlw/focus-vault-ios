@@ -102,11 +102,11 @@ struct VaultImportResult {
     var cancelled = false
 
     var canRequestAutomaticDeletion: Bool {
-        !cancelled && failures.isEmpty && duplicateIDs.isEmpty && !importedIDs.isEmpty
+        !cancelled && !importedIDs.isEmpty
     }
 
     func targets(in items: [VaultItem]) -> Set<UUID> {
-        let imported = Set(importedIDs).subtracting(duplicateIDs)
+        let imported = Set(importedIDs)
         return Set(items.filter {
             imported.contains($0.id) && $0.deletedAt == nil && $0.sourceIdentifier?.isEmpty == false
                 && $0.originalState == .kept && $0.contentDigest != nil
@@ -118,6 +118,15 @@ struct VaultImportResult {
         duplicateIDs += retry.duplicateIDs
         failures = retry.failures
         cancelled = retry.cancelled
+    }
+}
+
+struct OriginalRemovalReport {
+    var deleted = 0
+    var skipped: [String] = []
+
+    mutating func skip(_ item: VaultItem, _ reason: String) {
+        skipped.append(item.title + " · " + L(reason))
     }
 }
 

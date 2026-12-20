@@ -205,6 +205,36 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertEqual(store.items[0].originalState, .kept)
     }
 
+    func testMixedOriginalBatchIsolatesMissingAndDamagedCopies() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VaultStore(directory: root)
+        try store.unlock(using: CryptoBox.randomData(count: 32))
+        defer { store.lock(); try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source.png")
+        for (index, color) in [UIColor.red, .green, .blue, .purple].enumerated() {
+            try photo(color).write(to: source)
+            _ = try await store.importFile(source, kind: .photo, sourceIdentifier: "asset-\(index)")
+        }
+        let items = store.items
+        let first = try store.previewURL(for: items[0])
+        try Data([1]).write(to: first)
+        try FileManager.default.removeItem(at: store.previewURL(for: items[2]))
+        let (valid, report) = try await store.verifiedLocalOriginals(items)
+        XCTAssertEqual(valid.map(\.id), [items[1].id, items[3].id])
+        XCTAssertEqual(report.skipped.count, 2)
+        XCTAssertEqual(report.deleted, 0)
+        var duplicate = items[1]
+        duplicate.id = UUID()
+        let (unique, repeated) = try await store.verifiedLocalOriginals([items[1], duplicate, items[3]])
+        XCTAssertEqual(unique.map(\.id), [items[3].id])
+        XCTAssertEqual(repeated.skipped.count, 2)
+        let partial = VaultImportResult(importedIDs: [items[1].id], duplicateIDs: [items[3].id], failures: ["failed"])
+        XCTAssertTrue(partial.canRequestAutomaticDeletion)
+        XCTAssertEqual(partial.targets(in: items), [items[1].id])
+        XCTAssertFalse(VaultImportResult(duplicateIDs: [items[0].id]).canRequestAutomaticDeletion)
+        XCTAssertFalse(VaultImportResult(importedIDs: [items[1].id], cancelled: true).canRequestAutomaticDeletion)
+    }
+
     func testOnlyCurrentVerifiedNewMediaCanRequestDeletion() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VaultStore(directory: root)
@@ -219,9 +249,9 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertTrue(batch.canRequestAutomaticDeletion)
         XCTAssertEqual(batch.targets(in: store.items), [saved.id])
         batch.failures = ["unavailable"]
-        XCTAssertFalse(batch.canRequestAutomaticDeletion)
+        XCTAssertTrue(batch.canRequestAutomaticDeletion)
         batch.mergeRetry(VaultImportResult(duplicateIDs: [other.id]))
-        XCTAssertFalse(batch.canRequestAutomaticDeletion)
+        XCTAssertTrue(batch.canRequestAutomaticDeletion)
         XCTAssertEqual(batch.targets(in: store.items), [saved.id])
         batch.duplicateIDs = []
         batch.cancelled = true

@@ -57,8 +57,8 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.16"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "29"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.17"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "30"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
@@ -74,17 +74,17 @@ jobs:
           test -s "$APP_PATH/PrivacyInfo.xcprivacy"
           plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
           compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
-          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.16-unsigned.ipa
-          shasum -a 256 build/TimeDen-0.4.16-unsigned.ipa > build/TimeDen-0.4.16-unsigned.ipa.sha256
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.17-unsigned.ipa
+          shasum -a 256 build/TimeDen-0.4.17-unsigned.ipa > build/TimeDen-0.4.17-unsigned.ipa.sha256
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TimeDen-iOS-0.4.16-build-29
+          name: TimeDen-iOS-0.4.17-build-30
           path: |
-            build/TimeDen-0.4.16-unsigned.ipa
-            build/TimeDen-0.4.16-unsigned.ipa.sha256
+            build/TimeDen-0.4.17-unsigned.ipa
+            build/TimeDen-0.4.17-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
 

@@ -129,7 +129,7 @@ final class VaultStore: ObservableObject {
         try? fileManager.removeItem(at: exportURL)
     }
 
-    func importSelections(_ selections: [PhotosPickerItem], toAlbum album: String? = nil) async -> VaultImportResult {
+    func importSelections(_ selections: [PhotosPickerItem], toAlbum album: String? = nil, preferOriginals: Bool = false) async -> VaultImportResult {
         guard !selections.isEmpty, isLoaded, !isBusy else { return VaultImportResult() }
         let importSession = sessionID
         isBusy = true
@@ -137,7 +137,7 @@ final class VaultStore: ObservableObject {
         retryCount = 0
         lastImportAlbum = album
         importProgress = VaultImportProgress(total: selections.count)
-        let task = Task { await performImport(selections, album: album, session: importSession) }
+        let task = Task { await performImport(selections, album: album, session: importSession, preferOriginals: preferOriginals) }
         importTask = task
         let result = await task.value
         if sessionID == importSession {
@@ -154,12 +154,13 @@ final class VaultStore: ObservableObject {
         importTask?.cancel()
     }
 
-    func retryImport() async -> VaultImportResult {
-        await importSelections(failedSelections, toAlbum: lastImportAlbum)
+    func retryImport(preferOriginals: Bool) async -> VaultImportResult {
+        await importSelections(failedSelections, toAlbum: lastImportAlbum, preferOriginals: preferOriginals)
     }
 
-    private func performImport(_ selections: [PhotosPickerItem], album: String?, session: UUID) async -> VaultImportResult {
+    private func performImport(_ selections: [PhotosPickerItem], album: String?, session: UUID, preferOriginals: Bool) async -> VaultImportResult {
         var result = VaultImportResult()
+        let canReadOriginals = preferOriginals ? await requestPhotoLibraryReadWriteAccess() : false
         for (index, selection) in selections.enumerated() {
             guard isLoaded, sessionID == session else { result.cancelled = true; return result }
             if Task.isCancelled {
@@ -169,7 +170,14 @@ final class VaultStore: ObservableObject {
             }
             importProgress?.currentName = L("正在读取第 %@ / %@ 项", String(describing: index + 1), String(describing: selections.count))
             do {
-                guard let file = try await selection.loadTransferable(type: PickedVaultFile.self) else {
+                let file: PickedVaultFile
+                if canReadOriginals, let id = selection.itemIdentifier,
+                   let original = try? await Self.originalPhoto(id) {
+                    file = original
+                } else if !Task.isCancelled, let picked = try await selection.loadTransferable(type: PickedVaultFile.self) {
+                    file = picked
+                } else {
+                    try Task.checkCancellation()
                     throw ValidationError(L("系统未提供可读取的文件。"))
                 }
                 defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
@@ -272,6 +280,37 @@ final class VaultStore: ObservableObject {
         try commit(updated, albums: albums)
     }
 
+    // Prefer original bytes for ordinary photos. A picker representation can be transcoded.
+    private static func originalPhoto(_ id: String) async throws -> PickedVaultFile? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
+              asset.mediaType == .image, !asset.mediaSubtypes.contains(.photoLive),
+              asset.burstIdentifier == nil else { return nil }
+        let resources = PHAssetResource.assetResources(for: asset)
+        guard resources.count == 1, let resource = resources.first, resource.type == .photo else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("VaultImport-" + UUID().uuidString)
+        let name = URL(fileURLWithPath: resource.originalFilename).lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", name != "/" else { return nil }
+        let file = folder.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        do {
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                PHAssetResourceManager.default().writeData(for: resource, toFile: file, options: options) { error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume() }
+                }
+            }
+            try Task.checkCancellation()
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
+            return PickedVaultFile(url: file)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
     // A picker can return a rendered image, a transcoded video or only the still of a Live Photo.
     // Deletion requires an exact match with a single original resource, including its full byte stream.
     private static func matchesOriginal(_ asset: PHAsset, item: VaultItem) async throws -> Bool {
@@ -294,43 +333,69 @@ final class VaultStore: ObservableObject {
         }
     }
 
+    func verifiedLocalOriginals(_ targets: [VaultItem]) async throws -> ([VaultItem], OriginalRemovalReport) {
+        let session = sessionID
+        var valid: [VaultItem] = []
+        var report = OriginalRemovalReport()
+        let counts = Dictionary(grouping: targets, by: { $0.sourceIdentifier })
+        for item in targets {
+            try Task.checkCancellation()
+            guard isLoaded, sessionID == session else { throw CancellationError() }
+            guard let source = item.sourceIdentifier, !source.isEmpty, counts[source]?.count == 1,
+                  item.originalState != .deletionSucceeded, item.originalState != .notInLibrary else {
+                report.skip(item, "原件标识缺失或重复")
+                continue
+            }
+            let file = mediaFileURL(for: item)
+            let hash = try? await VaultMediaFile.run { try VaultMediaFile.digest(file) }
+            try Task.checkCancellation()
+            guard isLoaded, sessionID == session else { throw CancellationError() }
+            guard let expected = item.contentDigest, hash == expected else {
+                report.skip(item, "本地副本校验失败")
+                continue
+            }
+            valid.append(item)
+        }
+        return (valid, report)
+    }
+
     @discardableResult
-    func deleteOriginals(for ids: Set<UUID>) async throws -> Int {
+    func deleteOriginals(for ids: Set<UUID>) async throws -> OriginalRemovalReport {
         let session = sessionID
         let targets = activeItems.filter { ids.contains($0.id) }
-        guard !targets.isEmpty, targets.count == ids.count,
-              targets.allSatisfy({ $0.sourceIdentifier?.isEmpty == false && $0.originalState != .deletionSucceeded }) else {
+        guard isLoaded, !targets.isEmpty, targets.count == ids.count else {
             throw ValidationError(L("部分项目无法定位，请在系统「照片」中核对。"))
         }
-        guard isLoaded else { throw ValidationError(L("请先解锁私人空间。")) }
-        for item in targets {
-            let file = mediaFileURL(for: item)
-            let hash = try await VaultMediaFile.run { try VaultMediaFile.digest(file) }
-            guard let expected = item.contentDigest, expected == hash else { throw AppSecurityError.invalidCiphertext }
-            guard sessionID == session, isLoaded else { throw CancellationError() }
-        }
-        try Task.checkCancellation()
+        let (valid, initial) = try await verifiedLocalOriginals(targets)
+        var report = initial
+        guard !valid.isEmpty else { throw ValidationError(report.skipped.joined(separator: "\n")) }
         guard await requestPhotoLibraryReadWriteAccess() else {
             throw ValidationError(L("没有照片库修改权限，未删除系统原件。"))
         }
         guard sessionID == session, isLoaded else { throw CancellationError() }
-        let identifiers = Set(targets.compactMap(\.sourceIdentifier))
-        guard identifiers.count == targets.count else { throw ValidationError(L("原件标识重复，未执行删除。")) }
-        let assets = PHAsset.fetchAssets(withLocalIdentifiers: Array(identifiers), options: nil)
-        var matching: [PHAsset] = []
-        let lookup = Dictionary(uniqueKeysWithValues: targets.compactMap { item in
-            item.sourceIdentifier.map { ($0, item) }
-        })
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: valid.compactMap(\.sourceIdentifier), options: nil)
+        var lookup: [String: PHAsset] = [:]
         for i in 0..<assets.count {
+            let asset = assets.object(at: i)
+            lookup[asset.localIdentifier] = asset
+        }
+        var matching: [PHAsset] = []
+        for item in valid {
             try Task.checkCancellation()
             guard sessionID == session, isLoaded else { throw CancellationError() }
-            let asset = assets.object(at: i)
-            if let item = lookup[asset.localIdentifier], asset.canPerform(.delete),
-               try await Self.matchesOriginal(asset, item: item) { matching.append(asset) }
+            guard let id = item.sourceIdentifier, let asset = lookup[id], asset.canPerform(.delete) else {
+                report.skip(item, "原件不可访问或没有删除权限")
+                continue
+            }
+            do {
+                if try await Self.matchesOriginal(asset, item: item) { matching.append(asset) }
+                else { report.skip(item, "副本与原件不完全一致，或包含实况、连拍、编辑内容") }
+            } catch is CancellationError { throw CancellationError() }
+            catch { report.skip(item, "读取原件失败，请检查网络后重试") }
         }
-        guard !matching.isEmpty else {
-            throw ValidationError(L("无法核对完整原件，未执行删除。请检查照片权限、实况照片或编辑过的项目。"))
-        }
+        try Task.checkCancellation()
+        guard sessionID == session, isLoaded else { throw CancellationError() }
+        guard !matching.isEmpty else { throw ValidationError(report.skipped.joined(separator: "\n")) }
         let verified = matching
         try Task.checkCancellation()
         guard isLoaded, session == sessionID, targets.allSatisfy({ items.contains($0) }) else { throw CancellationError() }
@@ -345,13 +410,14 @@ final class VaultStore: ObservableObject {
         guard sessionID == session, isLoaded else { throw CancellationError() }
         let deleted = Set(verified.map(\.localIdentifier))
         var updated = items
-        for index in updated.indices where updated[index].sourceIdentifier.map(deleted.contains) == true {
+        for index in updated.indices where ids.contains(updated[index].id) && updated[index].sourceIdentifier.map(deleted.contains) == true {
             updated[index].originalState = .deletionSucceeded
             updated[index].originalCheckedAt = Date()
         }
         do { try commit(updated, albums: albums) }
         catch { throw ValidationError(L("系统已完成删除请求，但处理记录未能保存，请手动核对系统照片。")) }
-        return deleted.count
+        report.deleted = deleted.count
+        return report
     }
 
     func checkOriginals() async throws {

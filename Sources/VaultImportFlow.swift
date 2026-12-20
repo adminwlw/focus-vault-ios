@@ -257,7 +257,7 @@ struct VaultImportFlow: View {
                 Label(localizedCount(deleted, one: "已删除 1 项系统原件", other: "已删除 %@ 项系统原件"), systemImage: "checkmark.circle")
                     .font(.headline).foregroundStyle(Sky.blue)
             }
-            if let warning { Text(warning).foregroundStyle(.orange).font(.callout) }
+            if let warning { Text(warning).foregroundStyle(.orange).font(.callout).frame(maxWidth: .infinity, alignment: .leading) }
             if result.cancelled { Text(L("导入已取消，未自动删除原件。")) }
             if !result.duplicateIDs.isEmpty {
                 Button(localizedCount(result.duplicateIDs.count, one: "已存在 1 项，查看原分类", other: "已存在 %@ 项，查看原分类")) { showDuplicates = true }
@@ -309,8 +309,8 @@ struct VaultImportFlow: View {
         working = Task { @MainActor in
             let current: VaultImportResult
             if batch.fromPhotos {
-                if retry { current = await store.retryImport() }
-                else { current = await store.importSelections(batch.photos, toAlbum: album) }
+                if retry { current = await store.retryImport(preferOriginals: removeOriginals && !kept) }
+                else { current = await store.importSelections(batch.photos, toAlbum: album, preferOriginals: removeOriginals && !kept) }
             } else {
                 current = await saveFiles(retry ? failedFiles : batch.files)
             }
@@ -319,8 +319,9 @@ struct VaultImportFlow: View {
             if batch.fromPhotos {
                 if !removeOriginals || kept {
                     retain()
-                } else if result.canRequestAutomaticDeletion, !cancelRequested, !targets.isEmpty, deleted == 0 {
-                    await requestRemoval()
+                } else if current.canRequestAutomaticDeletion, !cancelRequested,
+                          !current.targets(in: store.items).isEmpty {
+                    await requestRemoval(only: current.targets(in: store.items))
                     return
                 }
             }
@@ -328,17 +329,15 @@ struct VaultImportFlow: View {
         }
     }
 
-    private func requestRemoval() async {
+    private func requestRemoval(only pending: Set<UUID>? = nil) async {
         guard stage != .deleting, !Task.isCancelled, !targets.isEmpty else { return }
         stage = .deleting
         warning = nil
-        let ids = targets
+        let ids = pending.map { targets.intersection($0) } ?? targets
         do {
-            let count = try await store.deleteOriginals(for: ids)
-            deleted += count
-            if count < ids.count {
-                warning = L("部分系统原件无法完整核对，已跳过。这可能包括实况照片或编辑过的项目。")
-            }
+            let report = try await store.deleteOriginals(for: ids)
+            deleted += report.deleted
+            if !report.skipped.isEmpty { warning = report.skipped.joined(separator: "\n") }
         } catch {
             let ns = error as NSError
             if (ns.domain == PHPhotosErrorDomain && ns.code == PHPhotosError.Code.userCancelled.rawValue) ||
