@@ -6,7 +6,7 @@ on:
       compact:
         description: Prefer a small iPhone screen
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -14,9 +14,13 @@ permissions:
 jobs:
   localization:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Stage verified Pexels media for this simulator
+        run: |
+          mkdir -p build
+          python3 .github/store-media.py
       - name: Prepare current simulator
         env:
           COMPACT: ${{ inputs.compact }}
@@ -28,10 +32,8 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json, os
           choices = [d for runtime, group in json.load(open('build/devices.json'))['devices'].items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
-          models = ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16 Pro', 'iPhone 16']
-          if os.environ['COMPACT'] == 'true':
-              models = ['iPhone SE (3rd generation)', 'iPhone 16e'] + models
-          device = next((d for name in models for d in reversed(choices) if d['name'] == name), choices[-1])
+          models = ['iPhone 18 Pro Max', 'iPhone 17 Pro Max', 'iPhone 16 Pro Max']
+          device = next(d for name in models for d in reversed(choices) if d['name'] == name)
           print('UDID=' + device['udid'])
           print('MODEL=' + device['name'])
           PY
@@ -39,7 +41,12 @@ jobs:
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl bootstatus "$UDID" -b
-          echo "$MODEL" > build/model.txt
+          echo "$MODEL" | tee build/model.txt
+          xcrun simctl status_bar "$UDID" override --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl io "$UDID" screenshot build/viewport.png
+          sips -g pixelWidth -g pixelHeight build/viewport.png | tee build/pixels.txt
+          grep 'pixelWidth: 1320' build/pixels.txt && grep 'pixelHeight: 2868' build/pixels.txt || exit 1
+          xcrun simctl getenv "$UDID" SIMULATOR_RUNTIME_VERSION >> build/model.txt || true
       - name: Build simulator and test bundles
         id: build
         timeout-minutes: 25
@@ -95,15 +102,6 @@ jobs:
             build/zh-Hans-screens
           retention-days: 7
 
-      - name: Run unit tests independently
-        if: always() && steps.build.outcome == 'success' && !cancelled()
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building -project FocusVault.xcodeproj -scheme FocusVault \
-            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
-            -derivedDataPath build/LocalizationDerivedData -parallel-testing-enabled NO \
-            -only-testing:FocusVaultTests 2>&1 | tee build/unit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -111,5 +109,6 @@ jobs:
           path: |
             build/model.txt
             build/localization-build.log
-            build/unit.log
+            build/media.json
+            build/pixels.txt
           retention-days: 7

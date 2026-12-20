@@ -23,6 +23,57 @@ enum UITestFixtures {
     @MainActor
     static func seedMedia(in store: VaultStore) throws {
         guard ProcessInfo.processInfo.arguments.contains("-ui-seed-media"), store.activeItems.isEmpty else { return }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-store-capture") {
+            let locale = UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first ?? "en"
+            func name(_ en: String, _ cn: String, _ tw: String) -> String {
+                if locale.hasPrefix("zh-Hans") { return cn }
+                if locale.hasPrefix("zh-Hant") { return tw }
+                return en
+            }
+            let groups = [name("Just Us", "两个人的海边", "兩個人的海邊"),
+                          name("On the Coast", "沿海旅行", "沿海旅行"),
+                          name("Weekends", "周末日常", "週末日常"),
+                          name("Mountains", "山与湖", "山與湖")]
+            let titles = [name("At Sunset", "日落时分", "日落時分"),
+                          name("Rolling Waves", "海浪与礁石", "海浪與礁石"),
+                          name("By the Sea", "海边小屋", "海邊小屋"),
+                          name("Our Summer", "那年夏天", "那年夏天"),
+                          name("Last Light", "余晖", "餘暉"),
+                          name("The Coast", "海岸线", "海岸線"),
+                          name("Morning Coffee", "清晨的咖啡", "清晨的咖啡"),
+                          name("Berry Cake", "莓果蛋糕", "莓果蛋糕"),
+                          name("Sunny", "小太阳", "小太陽"),
+                          name("Mountain Lake", "雪山湖泊", "雪山湖泊"),
+                          name("Palm Beach", "棕榈海滩", "棕櫚海灘"),
+                          name("Snow Day", "雪中远行", "雪中遠行")]
+            let album = [0,1,1,0,0,1,2,2,2,3,1,3]
+            for i in (0..<titles.count).reversed() {
+                let video = [1,5,10].contains(i)
+                let ext = video ? "mp4" : "jpg"
+                guard let url = Bundle.main.url(forResource: String(format:"shore%02d", i+1), withExtension: ext) else {
+                    throw ValidationError("Missing screenshot asset \(i+1)")
+                }
+                let identifier = try store.importData(Data(contentsOf: url), kind: video ? .video : .photo,
+                    originalName: titles[i] + "." + ext, album: groups[album[i]], originalState: .notInLibrary)
+                try store.editMetadata(identifier, name: titles[i], note: "")
+                if [0,4,8,9].contains(i) { try store.setFavorite([identifier], value: true) }
+                if [0,2,8,9].contains(i), let item = store.activeItems.first(where: {$0.id == identifier}) {
+                    try store.setCover(item)
+                }
+            }
+            guard store.activeItems.count == 12, store.albums.count == 4,
+                  store.activeItems.filter({ ($0.videoDuration ?? 0) > 10 }).count == 3 else {
+                throw ValidationError("Media verification failed")
+            }
+            for item in store.activeItems {
+                guard UIImage(data: try store.thumbnailData(for:item)) != nil else {
+                    throw ValidationError("Missing thumbnail")
+                }
+            }
+            return
+        }
+        #endif
         for index in 1...2 {
             let portrait = index == 1 && ProcessInfo.processInfo.arguments.contains("-ui-tall-thumbnail")
             let size = portrait ? CGSize(width: 360, height: 1200) : CGSize(width: 640, height: 480)
