@@ -29,14 +29,20 @@ struct PrivacyScreen: UIViewRepresentable {
         override init() {
             super.init()
             NotificationCenter.default.addObserver(self, selector: #selector(cover), name: UIApplication.willResignActiveNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(cover), name: UIApplication.didEnterBackgroundNotification, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(uncover), name: UIApplication.didBecomeActiveNotification, object: nil)
         }
 
         @objc private func cover() {
-            guard shield == nil, let window = host?.presentationWindow else { return }
+            guard let window = host?.presentationWindow else { return }
+            if let shield {
+                window.bringSubviewToFront(shield)
+                return
+            }
             let view = UIView(frame: window.bounds)
             view.backgroundColor = .systemBackground
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.accessibilityViewIsModal = true
             let icon = UIImageView(image: UIImage(systemName: "timer"))
             icon.tintColor = .secondaryLabel
             icon.frame = CGRect(x: (view.bounds.width - 44) / 2, y: (view.bounds.height - 44) / 2, width: 44, height: 44)

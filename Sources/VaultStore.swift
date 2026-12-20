@@ -79,7 +79,9 @@ final class VaultStore: ObservableObject {
     #endif
 
     func open(using key: Data) async throws {
-        lock()
+        // The previous lock already cleared exports and published the empty state.
+        if isLoaded || isBusy || installationID != nil { lock() }
+        sessionID = UUID()
         let opening = sessionID
         let root = rootURL
         let index = try await VaultMediaFile.run { try LocalVaultFiles.load(root: root, key: key) }

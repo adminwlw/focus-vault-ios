@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showVault = false
+    @State private var inlineVault = false
     @State private var opening: Task<Void, Never>?
     @State private var launchMode: VaultLaunchMode?
     @State private var setupMode: VaultLaunchMode?
@@ -26,8 +27,8 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label(L("设置"), systemImage: "gearshape") }
         }
-        .allowsHitTesting(launchMode == .existing)
-        .accessibilityHidden(launchMode != .existing)
+        .allowsHitTesting(launchMode == .existing && !inlineVault)
+        .accessibilityHidden(launchMode != .existing || inlineVault)
         .overlay {
             if let startupError {
                 VStack(spacing: 20) {
@@ -52,22 +53,17 @@ struct RootView: View {
             }
             .interactiveDismissDisabled(true)
         }
-        .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
-            // Keep the presenter alive while UIKit dismisses any nested sheets.
-            Group {
-                if vaultStore.isLoaded {
-                    VaultView(onLock: lockVault)
-                } else {
-                    ZStack {
-                        Sky.paper.ignoresSafeArea()
-                        ProgressView()
-                    }
-                }
+        .overlay {
+            // Face ID may still be dismissing its system UI. No second UIKit presentation.
+            if inlineVault {
+                vaultContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Sky.paper.ignoresSafeArea())
+                    .transition(.identity)
             }
-                .privacySensitive()
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-                    lockForBackground()
-                }
+        }
+        .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
+            vaultContent
         }
         .alert(L("无法打开私人空间"), isPresented: Binding(
             get: { vaultError != nil },
@@ -78,11 +74,16 @@ struct RootView: View {
             Text(vaultError ?? L("未知错误"))
         }
         .background(PrivacyScreen().frame(width: 0, height: 0))
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            // Also invalidate a pending Face ID request before a cover exists.
+            lockForBackground()
+        }
         .onAppear {
             if launchMode == nil { checkInstallation() }
         }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
+                authStore.recordActivation()
                 if launchMode == nil { checkInstallation() }
                 timerStore.becameActive()
                 Task { await timerStore.refreshNotificationStatus() }
@@ -90,6 +91,24 @@ struct RootView: View {
                 timerStore.enteredBackground()
                 lockForBackground()
             }
+        }
+    }
+
+    private var vaultContent: some View {
+        Group {
+            if vaultStore.isLoaded && authStore.isUnlocked {
+                VaultView(onLock: lockVault)
+                    .onAppear { authStore.recordAppearance() }
+            } else {
+                ZStack {
+                    Sky.paper.ignoresSafeArea()
+                    ProgressView()
+                }
+            }
+        }
+        .privacySensitive()
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            lockForBackground()
         }
     }
 
@@ -112,15 +131,24 @@ struct RootView: View {
     }
 
     private func openUnlockedVault() {
-        guard launchMode == .existing, authStore.isUnlocked else { return }
-        guard !showVault else { return }
+        guard launchMode == .existing, authStore.isUnlocked, scenePhase != .background else { return }
+        guard !showVault, !inlineVault else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { showVault = true }
+        withTransaction(transaction) {
+            #if DEBUG && targetEnvironment(simulator)
+            let inline = authStore.usedBiometrics || ProcessInfo.processInfo.arguments.contains("-ui-inline-vault")
+            #else
+            let inline = authStore.usedBiometrics
+            #endif
+            if inline { inlineVault = true }
+            else { showVault = true }
+        }
         opening = Task { @MainActor in
             do {
                 try Task.checkCancellation()
                 try await vaultStore.open(using: authStore.vaultKey())
+                authStore.recordReady()
                 #if DEBUG
                 try UITestFixtures.seedMedia(in: vaultStore)
                 #endif
@@ -134,10 +162,11 @@ struct RootView: View {
 
     private func lockVault() {
         // Scene, application and dismissal callbacks can all describe one exit.
-        guard showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
+        guard showVault || inlineVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
         opening?.cancel()
         opening = nil
         showVault = false
+        inlineVault = false
         authStore.lock()
         vaultStore.lock()
     }

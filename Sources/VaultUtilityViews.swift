@@ -169,12 +169,32 @@ struct VaultBiometricSettings: View {
                 Text(BiometricVaultKey.available ? L("更改设备已录入的面容或指纹后，需要用原口令进入并重新开启。") : L("请先在系统设置中启用面容 ID 或触控 ID。当前仍可使用原口令。"))
                     .font(.footnote)
             }
+            if let t = authStore.timing, let ready = t.ready, let appeared = t.appeared {
+                Section {
+                    elapsed("系统认证", t.returned - t.requested)
+                    elapsed("凭据核对", t.verified - t.returned)
+                    elapsed("相册加载", ready - t.verified)
+                    elapsed("页面准备", max(0, appeared - ready))
+                    if let active = t.reactivated {
+                        elapsed("认证返回后等待前台", max(0, active - t.returned))
+                    }
+                } header: {
+                    Text(L("本次快捷认证"))
+                } footer: {
+                    Text(L("系统认证包含识别和系统返回结果的时间。等待前台可能与加载重叠。锁定后清除。"))
+                }
+            }
         }
         .navigationTitle(L("快捷认证")).navigationBarTitleDisplayMode(.inline)
         .alert(L("快捷认证"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(L("好"), role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
     }
+    private func elapsed(_ title: String, _ seconds: TimeInterval) -> some View {
+        LabeledContent(L(title), value: "\(Int((seconds * 1000).rounded())) ms")
+            .monospacedDigit()
+    }
+
 }
 
 struct VaultUsageHelp: View {

@@ -4,6 +4,60 @@ import UIKit
 
 @MainActor
 final class VaultInstallationTests: XCTestCase {
+    #if targetEnvironment(simulator)
+    func testLateBiometricResultAfterLockIsRejected() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "vault-biometrics-enabled")
+        let auth = VaultAuthStore(defaults: defaults, accountPrefix: suite, protectedDataAvailable: { true })
+        let key = Data(repeating: 3, count: 32)
+        let stale = await auth.testBiometricResult { _ in
+            auth.lock()
+            return .init(key: key, returned: ProcessInfo.processInfo.systemUptime)
+        }
+        XCTAssertFalse(stale)
+        XCTAssertFalse(auth.isUnlocked)
+        XCTAssertNil(auth.timing)
+        XCTAssertThrowsError(try auth.vaultKey())
+        let cancelled = await auth.testBiometricResult { _ in throw CancellationError() }
+        XCTAssertFalse(cancelled)
+        XCTAssertFalse(auth.biometricBusy)
+        let valid = await auth.testBiometricResult { _ in
+            .init(key: key, returned: ProcessInfo.processInfo.systemUptime)
+        }
+        XCTAssertTrue(valid)
+        XCTAssertTrue(auth.usedBiometrics)
+        XCTAssertEqual(try auth.vaultKey(), key)
+        auth.recordReady()
+        auth.recordAppearance()
+        XCTAssertNotNil(auth.timing?.appeared)
+        auth.lock()
+        XCTAssertFalse(auth.usedBiometrics)
+        XCTAssertNil(auth.timing)
+        XCTAssertThrowsError(try auth.vaultKey())
+    }
+    #endif
+
+    func testPrivacyCoverSurvivesBackgroundUntilActive() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let host = PrivacyScreen.WindowReference(frame: .zero)
+        window.addSubview(host)
+        let coordinator = PrivacyScreen.Coordinator()
+        coordinator.host = host
+        defer { NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil) }
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        let shield = try XCTUnwrap(window.subviews.last)
+        XCTAssertFalse(shield === host)
+        XCTAssertEqual(shield.frame, window.bounds)
+        XCTAssertTrue(shield.accessibilityViewIsModal)
+        window.addSubview(UIView())
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertTrue(window.subviews.last === shield)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertNil(shield.superview)
+    }
+
     private let manager = FileManager.default
 
     private func withInstallation(_ run: (URL, UserDefaults, String, VaultAuthStore) throws -> Void) throws {

@@ -54,6 +54,48 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
+    func testInlineVaultLocksWhenBackgrounded() {
+        let app = XCUIApplication()
+        let code = "00837624"
+        app.launchArguments = ["-ui-reset-state", "-ui-inline-vault", "-ui-seed-media"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(code)
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 12))
+        skip.tap()
+        let duration = app.textFields["timer-duration"]
+        for attempt in 0...1 {
+            replaceText(in: duration, with: code)
+            app.buttons["timer-confirm-input"].tap()
+            let settings = app.buttons["vault-settings"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 15))
+            XCTAssertTrue(settings.isHittable)
+            XCTAssertTrue(app.buttons["vault-lock"].isHittable)
+            XCTAssertFalse(duration.exists && duration.isHittable)
+            if attempt == 0 {
+                settings.tap()
+                XCTAssertTrue(app.navigationBars["管理私人空间"].waitForExistence(timeout: 8))
+                XCUIDevice.shared.press(.home)
+                let away = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    app.state == .runningBackground || app.state == .runningBackgroundSuspended
+                }, object: app)
+                XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 15), .completed)
+                app.activate()
+            } else {
+                app.buttons["vault-lock"].tap()
+            }
+            XCTAssertTrue(duration.waitForExistence(timeout: 12))
+            XCTAssertFalse(app.buttons["vault-settings"].exists)
+            XCTAssertFalse(app.navigationBars["管理私人空间"].exists)
+        }
+    }
+
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
         let passcode = "1080"

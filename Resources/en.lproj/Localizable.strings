@@ -363,3 +363,10 @@
 "单张照片" = "Photo";
 "单个视频" = "Video";
 "朗读分隔符" = ", ";
+"系统认证" = "System authentication";
+"凭据核对" = "Credential check";
+"相册加载" = "Album loading";
+"页面准备" = "View preparation";
+"认证返回后等待前台" = "Waiting for foreground";
+"本次快捷认证" = "This biometric unlock";
+"系统认证包含识别和系统返回结果的时间。等待前台可能与加载重叠。锁定后清除。" = "System time includes recognition and the return of the result. Foreground wait may overlap with loading. Timings clear when locked.";

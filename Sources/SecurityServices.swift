@@ -153,6 +153,37 @@ final class VaultAuthStore: ObservableObject {
     private var failedAttempts = 0
     private var nextAllowedAttempt = Date.distantPast
     private var biometricKey: Data?
+    var usedBiometrics: Bool { biometricKey != nil }
+
+    struct UnlockTiming {
+        let requested: TimeInterval
+        let returned: TimeInterval
+        let verified: TimeInterval
+        var ready: TimeInterval?
+        var appeared: TimeInterval?
+        var reactivated: TimeInterval?
+    }
+    private(set) var timing: UnlockTiming?
+    private var waitingForActivation = false
+    private var lastActivation: TimeInterval?
+
+    func recordActivation() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if biometricBusy { lastActivation = now }
+        if waitingForActivation {
+            waitingForActivation = false
+            timing?.reactivated = now
+        }
+    }
+
+    func recordReady() {
+        timing?.ready = ProcessInfo.processInfo.systemUptime
+    }
+
+    func recordAppearance() {
+        if timing?.appeared == nil { timing?.appeared = ProcessInfo.processInfo.systemUptime }
+    }
+
     private var authenticationSession = UUID()
 
     @Published private(set) var isUnlocked = false
@@ -211,22 +242,39 @@ final class VaultAuthStore: ObservableObject {
     }
 
     func verifyBiometrics() async -> Bool {
-        guard biometricsEnabled, !biometricBusy else { return false }
+        await authenticate(using: BiometricVaultKey.verified(account:))
+    }
+
+    private func authenticate(using verifier: (String) async throws -> BiometricVaultKey.Verified) async -> Bool {
+        guard biometricsEnabled, !biometricBusy, !isUnlocked else { return false }
         let session = authenticationSession
+        let requested = ProcessInfo.processInfo.systemUptime
+        waitingForActivation = false
+        lastActivation = nil
         biometricBusy = true
         defer { biometricBusy = false }
         do {
-            let key = try await BiometricVaultKey.read()
-            guard session == authenticationSession,
-                  let originalKey = try SecureStore.get(account: keyAccount),
-                  CryptoBox.constantTimeEqual(key, originalKey) else { return false }
-            biometricKey = key
+            let result = try await verifier(keyAccount)
+            guard !Task.isCancelled, session == authenticationSession, biometricsEnabled,
+                  !isUnlocked, protectedDataAvailable(), UIApplication.shared.applicationState != .background else {
+                return false
+            }
+            waitingForActivation = UIApplication.shared.applicationState == .inactive
+            timing = UnlockTiming(requested: requested, returned: result.returned,
+                                  verified: ProcessInfo.processInfo.systemUptime, reactivated: lastActivation)
+            biometricKey = result.key
             isUnlocked = true
             return true
         } catch {
             return false
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    func testBiometricResult(_ verifier: (String) async throws -> BiometricVaultKey.Verified) async -> Bool {
+        await authenticate(using: verifier)
+    }
+    #endif
 
     var hint: String {
         defaults.string(forKey: hintKey) ?? ""
@@ -356,6 +404,9 @@ final class VaultAuthStore: ObservableObject {
     func lock() {
         authenticationSession = UUID()
         biometricKey = nil
+        timing = nil
+        waitingForActivation = false
+        lastActivation = nil
         isUnlocked = false
         lastError = nil
     }

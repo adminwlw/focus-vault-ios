@@ -32,7 +32,25 @@ enum BiometricVaultKey {
         guard status == errSecSuccess else { throw AppSecurityError.keychain(status) }
     }
 
-    static func read() async throws -> Data {
+    struct Verified: Sendable {
+        let key: Data
+        let returned: TimeInterval
+    }
+
+    // Only the biometric item may prompt. Overlap the independent device-only read
+    // with the system prompt, and compare the results away from the main actor.
+    static func verified(account: String) async throws -> Verified {
+        async let reference = VaultMediaFile.run { try SecureStore.get(account: account) }
+        let result = try await read()
+        guard let expected = try await reference,
+              expected.count == 32, CryptoBox.constantTimeEqual(result.key, expected) else {
+            throw AppSecurityError.invalidCiphertext
+        }
+        try Task.checkCancellation()
+        return result
+    }
+
+    private static func read() async throws -> Verified {
         try await VaultMediaFile.run {
             let context = LAContext()
             context.localizedCancelTitle = L("取消")
@@ -51,7 +69,7 @@ enum BiometricVaultKey {
             guard status == errSecSuccess, let data = result as? Data else {
                 throw AppSecurityError.keychain(status)
             }
-            return data
+            return Verified(key: data, returned: ProcessInfo.processInfo.systemUptime)
         }
     }
 
