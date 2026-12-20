@@ -101,16 +101,31 @@ jobs:
             -resultBundlePath build/Timer.xcresult 2>&1 | tee build/timer.log
 
       - name: Check local storage, authentication and gallery
-        if: contains(github.event.head_commit.message, '[storage-tests]')
+        if: contains(github.event.head_commit.message, '[storage-tests]') || contains(github.event.head_commit.message, '[lock-tests]')
+        env:
+          LOCK_ONLY: ${{ contains(github.event.head_commit.message, '[lock-tests]') }}
         run: |
           set -o pipefail
           xcrun simctl list devices available -j > build/storage-devices.json
           UDID=$(python3 -c 'import json; d=json.load(open("build/storage-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
           xcrun simctl bootstatus "$UDID" -b
+          echo "STORAGE_DEVICE=$UDID" >> "$GITHUB_ENV"
+          extra=()
+          if [[ "$LOCK_ONLY" != 'true' ]]; then
+            extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testGalleryMenuPlacement)
+          fi
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
-            -parallel-testing-enabled NO -only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testInlineVaultLocksWhenBackgrounded -only-testing:FocusVaultUITests/FocusVaultUITests/testGalleryMenuPlacement \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/testInlineVaultLocksWhenBackgrounded "${extra[@]}" \
             -resultBundlePath build/Storage.xcresult 2>&1 | tee build/storage.log
+
+      - name: Inspect simulator process on test failure
+        if: failure() && env.STORAGE_DEVICE != ''
+        run: |
+          xcrun simctl spawn "$STORAGE_DEVICE" log show --last 12m --style compact --predicate 'process == "FocusVault" OR (process == "runningboardd" AND eventMessage CONTAINS "com.sim360.focusvault")' 2>/dev/null | tail -100 || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/FocusVault-*.ips; do
+            if test -f "$report"; then head -c 9000 "$report"; fi
+          done
 
       - name: Verify English and Chinese interfaces
         if: inputs.run_tests == true

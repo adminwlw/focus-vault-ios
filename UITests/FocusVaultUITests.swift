@@ -83,7 +83,9 @@ final class FocusVaultUITests: XCTestCase {
                 XCTAssertTrue(app.navigationBars["管理私人空间"].waitForExistence(timeout: 8))
                 XCUIDevice.shared.press(.home)
                 let away = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    app.state == .runningBackground || app.state == .runningBackgroundSuspended
+                    let state = app.state
+                    print("VAULT_BACKGROUND_STATE=\(state.rawValue)")
+                    return state == .runningBackground || state == .runningBackgroundSuspended
                 }, object: app)
                 XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 15), .completed)
                 app.activate()
