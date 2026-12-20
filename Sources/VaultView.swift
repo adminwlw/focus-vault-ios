@@ -254,10 +254,48 @@ struct VaultView: View {
         else { vaultContent }
     }
 
+    private var showsSpaceHeader: Bool {
+        selectedAlbum == nil && !moving && !isSelecting
+    }
+
+    private var spaceHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("私人空间"))
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("vault-title")
+                if vertical != .compact {
+                    VaultCounts(items: albumItems)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                searching = false
+                showManagement = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("管理私人空间"))
+            .accessibilityIdentifier("vault-settings")
+        }
+        .padding(.leading, 21)
+        .padding(.trailing, 10)
+        .padding(.bottom, vertical == .compact ? 4 : 10)
+    }
+
     private var navigationView: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                if !isSelecting && !moving && vertical != .compact {
+                if showsSpaceHeader {
+                    spaceHeader
+                } else if !isSelecting && !moving && vertical != .compact {
                     VaultCounts(items: albumItems)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 21).padding(.bottom, 10)
@@ -284,8 +322,8 @@ struct VaultView: View {
                 else if showAlbums { openAlbum(nil) }
                 else { onLock() }
             }
-            .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? L("私人空间")))
-            .navigationBarTitleDisplayMode(selectedAlbum == nil && !moving ? .large : .inline)
+            .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? (isSelecting ? L("私人空间") : "")))
+            .navigationBarTitleDisplayMode(isSelecting && selectedAlbum == nil && !moving ? .large : .inline)
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
@@ -626,11 +664,6 @@ struct VaultView: View {
                 Label(L("系统原件（%@ 项待确认）", String(describing: store.pendingOriginalItems.count)), systemImage: "photo.badge.checkmark")
             }
             .accessibilityIdentifier("vault-originals")
-            Button {
-                showManagement = true
-            } label: {
-                Label(L("管理私人空间"), systemImage: "gearshape")
-            }
         } label: {
             Label(L("更多"), systemImage: "ellipsis")
                 .labelStyle(.iconOnly)

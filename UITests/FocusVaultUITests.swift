@@ -50,7 +50,7 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-entry-practice")
         replaceText(in: duration, with: "00998877")
         app.buttons["timer-confirm-input"].tap()
-        XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 12))
         keepScreenshot("reinstall-unlocked")
     }
 
@@ -190,7 +190,7 @@ final class FocusVaultUITests: XCTestCase {
         if app.otherElements["entry-practice-hint"].exists || app.buttons["暂不练习"].exists {
             replaceText(in: duration, with: passcode)
             app.buttons["timer-confirm-input"].tap()
-            XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 8))
             keepScreenshot("02-entry-practice-complete")
             app.buttons["vault-lock"].tap()
             XCTAssertTrue(timerTitle.waitForExistence(timeout: 5))
@@ -234,7 +234,7 @@ final class FocusVaultUITests: XCTestCase {
 
         replaceText(in: duration, with: passcode)
         app.buttons["timer-start"].tap()
-        let vaultTitle = app.navigationBars["私人空间"]
+        let vaultTitle = app.staticTexts["vault-title"]
         XCTAssertTrue(vaultTitle.waitForExistence(timeout: 5))
         assertContained(vaultTitle, in: app)
         keepScreenshot("04-private-vault-media")
@@ -336,6 +336,7 @@ final class FocusVaultUITests: XCTestCase {
         done.tap()
         XCTAssertTrue(app.navigationBars["旅行"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["vault-settings"].exists)
         keepScreenshot("10-imported-into-album")
         openMenu(app.buttons["vault-more"])
         app.buttons["vault-originals"].tap()
@@ -531,8 +532,10 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["最近删除为空"].exists)
         keepScreenshot("19-trash-restored")
         app.navigationBars["最近删除"].buttons["完成"].tap()
-        openMenu(app.buttons["vault-more"])
-        app.buttons["管理私人空间"].tap()
+        let settingsButton = app.buttons["vault-settings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(settingsButton.frame.minX, app.staticTexts["vault-title"].frame.maxX)
+        settingsButton.tap()
         app.buttons["面容 ID / 触控 ID"].tap()
         XCTAssertTrue(app.switches["vault-biometric-toggle"].waitForExistence(timeout: 5))
         keepScreenshot("20-biometric-settings")
