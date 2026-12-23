@@ -1024,6 +1024,10 @@ struct VaultDetailView: View {
     private func videoPreview(_ player: AVPlayer) -> some View {
         GeometryReader { proxy in
             VideoPlayer(player: player)
+                .onAppear {
+                    player.pause()
+                    player.isMuted = true
+                }
                 .onDisappear { player.pause() }
                 .simultaneousGesture(DragGesture(minimumDistance: 36).onEnded { drag in
                     let delta = drag.translation
