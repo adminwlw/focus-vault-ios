@@ -284,7 +284,12 @@ struct VaultView: View {
                 // A lazy header can leave the view hierarchy while scrolling.
                 guard bottom != .greatestFiniteMagnitude else { return }
                 let compact = bottom <= 0
-                if compactHeader != compact { compactHeader = compact }
+                if compactHeader != compact {
+                    #if DEBUG
+                    print("VAULT_HEADER_COMPACT=\(compact) bottom=\(bottom)")
+                    #endif
+                    compactHeader = compact
+                }
             }
             .onChange(of: searchRequest) { _ in
                 reader.scrollTo("vault-browser-search", anchor: .top)

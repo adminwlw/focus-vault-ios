@@ -75,6 +75,8 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(scroll.waitForExistence(timeout: 10))
         scroll.swipeUp()
         scroll.swipeUp()
+        keepScreenshot("vault-header-collapsed")
+        print("VAULT_HEADER_UI=\(app.debugDescription)")
         let search = app.buttons["vault-compact-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertTrue(search.isHittable)
