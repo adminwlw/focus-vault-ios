@@ -52,7 +52,7 @@ struct RootView: View {
             }
             .interactiveDismissDisabled(true)
         }
-        .fullScreenCover(isPresented: $showVault, onDismiss: lockVault) {
+        .fullScreenCover(isPresented: $showVault) {
             vaultContent
         }
         .alert(L("无法打开私人空间"), isPresented: Binding(
@@ -71,10 +71,14 @@ struct RootView: View {
         .onAppear {
             if launchMode == nil { checkInstallation() }
         }
+        .onChange(of: authStore.isUnlocked) { unlocked in
+            if unlocked { openUnlockedVault() }
+        }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
                 authStore.recordActivation()
                 if launchMode == nil { checkInstallation() }
+                openUnlockedVault()
                 timerStore.becameActive()
                 Task { await timerStore.refreshNotificationStatus() }
             } else if newPhase == .background {
@@ -124,7 +128,9 @@ struct RootView: View {
     }
 
     private func openUnlockedVault() {
-        guard launchMode == .existing, authStore.isUnlocked, scenePhase != .background else { return }
+        // A system biometric prompt can return while the scene is still inactive.
+        // Present only after activation. The active-phase handler retries this call.
+        guard launchMode == .existing, authStore.isUnlocked, scenePhase == .active else { return }
         guard !showVault else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true

@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Security
 @testable import FocusVault
 
 @MainActor
@@ -23,10 +24,15 @@ final class VaultInstallationTests: XCTestCase {
         let cancelled = await auth.testBiometricResult { _ in throw CancellationError() }
         XCTAssertFalse(cancelled)
         XCTAssertFalse(auth.biometricBusy)
+        XCTAssertNil(auth.biometricError)
+        let failed = await auth.testBiometricResult { _ in throw AppSecurityError.keychain(errSecAuthFailed) }
+        XCTAssertFalse(failed)
+        XCTAssertNotNil(auth.biometricError)
         let valid = await auth.testBiometricResult { _ in
             .init(key: key, returned: ProcessInfo.processInfo.systemUptime)
         }
         XCTAssertTrue(valid)
+        XCTAssertNil(auth.biometricError)
         XCTAssertTrue(auth.usedBiometrics)
         XCTAssertEqual(try auth.vaultKey(), key)
         auth.recordReady()

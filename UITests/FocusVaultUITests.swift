@@ -54,6 +54,34 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
+    func testSimulatedBiometricEntryAndRelock() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-reset-state", "-ui-simulate-biometric"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText("00837624")
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 12))
+        skip.tap()
+        let dial = app.descendants(matching: .any)["timer-dial"].firstMatch
+        XCTAssertTrue(dial.waitForExistence(timeout: 15))
+        dial.press(forDuration: 1.2)
+        let settings = app.buttons["vault-settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        XCTAssertTrue(settings.isHittable)
+        app.buttons["vault-lock"].tap()
+        XCTAssertTrue(dial.waitForExistence(timeout: 12))
+        XCTAssertFalse(settings.exists)
+        dial.press(forDuration: 1.2)
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        XCTAssertTrue(settings.isHittable)
+    }
+
     func testVaultLocksWithManagementOpen() {
         let app = XCUIApplication()
         let code = "00837624"

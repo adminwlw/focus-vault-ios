@@ -68,6 +68,14 @@ struct FocusView: View {
                     }
                 }
             }
+            .alert(L("快捷认证"), isPresented: Binding(
+                get: { authStore.biometricError != nil },
+                set: { if !$0 { authStore.biometricError = nil } }
+            )) {
+                Button(L("好"), role: .cancel) { authStore.biometricError = nil }
+            } message: {
+                Text(authStore.biometricError ?? "")
+            }
             .onAppear {
                 taskName = ["专注任务", "计时", "計時", "Timer"].contains(store.state.taskName) ? L("计时") : store.state.taskName
                 resetDuration()
@@ -278,6 +286,7 @@ struct FocusView: View {
         }
         .frame(width: side, height: side)
         .contentShape(Circle())
+        .accessibilityIdentifier("timer-dial")
         .onLongPressGesture(minimumDuration: 0.8) {
             Task {
                 if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }

@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 import UIKit
 
@@ -190,6 +191,7 @@ final class VaultAuthStore: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var biometricsEnabled: Bool
     @Published private(set) var biometricBusy = false
+    @Published var biometricError: String?
 
     init(vaultURL: URL = VaultLocalState.location(),
          defaults: UserDefaults = .standard,
@@ -242,7 +244,18 @@ final class VaultAuthStore: ObservableObject {
     }
 
     func verifyBiometrics() async -> Bool {
-        await authenticate(using: BiometricVaultKey.verified(account:))
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ui-simulate-biometric") {
+            biometricsEnabled = true
+            return await authenticate { account in
+                guard let key = try SecureStore.get(account: account) else {
+                    throw AppSecurityError.invalidCiphertext
+                }
+                return .init(key: key, returned: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+        #endif
+        return await authenticate(using: BiometricVaultKey.verified(account:))
     }
 
     private func authenticate(using verifier: (String) async throws -> BiometricVaultKey.Verified) async -> Bool {
@@ -251,12 +264,17 @@ final class VaultAuthStore: ObservableObject {
         let requested = ProcessInfo.processInfo.systemUptime
         waitingForActivation = false
         lastActivation = nil
+        biometricError = nil
         biometricBusy = true
         defer { biometricBusy = false }
         do {
             let result = try await verifier(keyAccount)
             guard !Task.isCancelled, session == authenticationSession, biometricsEnabled,
-                  !isUnlocked, protectedDataAvailable(), UIApplication.shared.applicationState != .background else {
+                  !isUnlocked, UIApplication.shared.applicationState != .background else {
+                return false
+            }
+            guard protectedDataAvailable() else {
+                biometricError = L("快捷认证暂时不可用，请解锁设备后使用原口令重试。")
                 return false
             }
             waitingForActivation = UIApplication.shared.applicationState == .inactive
@@ -266,6 +284,18 @@ final class VaultAuthStore: ObservableObject {
             isUnlocked = true
             return true
         } catch {
+            guard session == authenticationSession, !Task.isCancelled else { return false }
+            let cancelled: Bool
+            if let security = error as? AppSecurityError, case .keychain(let status) = security {
+                cancelled = status == errSecUserCanceled
+            } else if let la = error as? LAError {
+                cancelled = [.userCancel, .systemCancel, .appCancel].contains(la.code)
+            } else {
+                cancelled = error is CancellationError
+            }
+            if !cancelled {
+                biometricError = L("快捷认证暂时不可用，请使用原口令进入，并在快捷认证设置中检查。")
+            }
             return false
         }
     }
@@ -409,6 +439,7 @@ final class VaultAuthStore: ObservableObject {
         lastActivation = nil
         isUnlocked = false
         lastError = nil
+        biometricError = nil
     }
 
     private func upgradeLegacyPasscode(_ passcode: String) throws {
