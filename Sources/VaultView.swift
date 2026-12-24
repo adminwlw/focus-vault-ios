@@ -39,6 +39,7 @@ struct VaultView: View {
     @State private var confirmBatchDelete = false
     @State private var searchText = ""
     @State private var compactHeader = false
+    @State private var browserScrollOffset: CGFloat = 0
     @State private var searchRequest = 0
     @State private var dateScope: VaultDateScope = .all
     @State private var selectedDay: Date?
@@ -258,12 +259,7 @@ struct VaultView: View {
                             searchBar.id("vault-browser-search")
                         }
                     }
-                    .background {
-                        GeometryReader { geometry in
-                            Color.clear.preference(key: VaultHeaderBottom.self,
-                                                   value: geometry.frame(in: .global).maxY)
-                        }
-                    }
+                    .background(ScrollOffsetProbe(offset: $browserScrollOffset))
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                         Section {
                             if hasFilters && !showAlbums && !isSelecting && !moving { filterSummary }
@@ -280,16 +276,9 @@ struct VaultView: View {
             }
             .coordinateSpace(name: "vault-browser-scroll")
             .scrollDismissesKeyboard(.interactively)
-            .onPreferenceChange(VaultHeaderBottom.self) { bottom in
-                // A lazy header can leave the view hierarchy while scrolling.
-                guard bottom != .greatestFiniteMagnitude else { return }
-                let compact = bottom <= 130
-                if compactHeader != compact {
-                    #if DEBUG
-                    print("VAULT_HEADER_COMPACT=\(compact) bottom=\(bottom)")
-                    #endif
-                    compactHeader = compact
-                }
+            .onChange(of: browserScrollOffset) { offset in
+                let compact = offset > 130
+                if compactHeader != compact { compactHeader = compact }
             }
             .onChange(of: searchRequest) { _ in
                 reader.scrollTo("vault-browser-search", anchor: .top)
@@ -1502,9 +1491,41 @@ private struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 
-private struct VaultHeaderBottom: PreferenceKey {
-    static var defaultValue: CGFloat = .greatestFiniteMagnitude
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+private struct ScrollOffsetProbe: UIViewRepresentable {
+    @Binding var offset: CGFloat
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let coordinator = context.coordinator
+        let binding = $offset
+        DispatchQueue.main.async { [weak uiView] in
+            guard let uiView else { return }
+            coordinator.observeScrollView(above: uiView, offset: binding)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        private weak var scrollView: UIScrollView?
+        private var observation: NSKeyValueObservation?
+
+        func observeScrollView(above view: UIView, offset: Binding<CGFloat>) {
+            var ancestor = view.superview
+            while let current = ancestor, !(current is UIScrollView) {
+                ancestor = current.superview
+            }
+            guard let scrollView = ancestor as? UIScrollView, self.scrollView !== scrollView else { return }
+            self.scrollView = scrollView
+            observation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { scroll, _ in
+                let value = max(0, scroll.contentOffset.y)
+                DispatchQueue.main.async { offset.wrappedValue = value }
+            }
+        }
     }
 }
