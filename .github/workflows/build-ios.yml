@@ -93,7 +93,7 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl list devices available -j > build/timer-devices.json
-          UDID=$(python3 -c 'import json; d=json.load(open("build/timer-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
+          UDID=$(python3 -c 'import json; d=json.load(open("build/timer-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
           xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
@@ -107,7 +107,7 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl list devices available -j > build/storage-devices.json
-          UDID=$(python3 -c 'import json; d=json.load(open("build/storage-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
+          UDID=$(python3 -c 'import json; d=json.load(open("build/storage-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
           xcrun simctl bootstatus "$UDID" -b
           echo "STORAGE_DEVICE=$UDID" >> "$GITHUB_ENV"
           extra=()
@@ -132,7 +132,7 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl list devices available -j > build/localization-devices.json
-          UDID=$(python3 -c 'import json; d=json.load(open("build/localization-devices.json")); print(next(x["udid"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == "iPhone 16 Pro"))')
+          UDID=$(python3 -c 'import json; d=json.load(open("build/localization-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
           xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
