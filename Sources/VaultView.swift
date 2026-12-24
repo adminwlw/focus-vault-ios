@@ -261,7 +261,7 @@ struct VaultView: View {
                     .background {
                         GeometryReader { geometry in
                             Color.clear.preference(key: VaultHeaderBottom.self,
-                                                   value: geometry.frame(in: .named("vault-browser-scroll")).maxY)
+                                                   value: geometry.frame(in: .global).maxY)
                         }
                     }
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -283,7 +283,7 @@ struct VaultView: View {
             .onPreferenceChange(VaultHeaderBottom.self) { bottom in
                 // A lazy header can leave the view hierarchy while scrolling.
                 guard bottom != .greatestFiniteMagnitude else { return }
-                let compact = bottom <= 0
+                let compact = bottom <= 130
                 if compactHeader != compact {
                     #if DEBUG
                     print("VAULT_HEADER_COMPACT=\(compact) bottom=\(bottom)")
