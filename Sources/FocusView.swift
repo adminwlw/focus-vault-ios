@@ -286,7 +286,6 @@ struct FocusView: View {
         }
         .frame(width: side, height: side)
         .contentShape(Circle())
-        .accessibilityIdentifier("timer-dial")
         .onLongPressGesture(minimumDuration: 0.8) {
             Task {
                 if await authStore.verifyBiometrics() { cancelInput(); onVaultUnlocked() }

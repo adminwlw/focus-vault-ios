@@ -68,14 +68,16 @@ final class FocusVaultUITests: XCTestCase {
         let skip = app.buttons["暂不练习"]
         XCTAssertTrue(skip.waitForExistence(timeout: 12))
         skip.tap()
-        let dial = app.descendants(matching: .any)["timer-dial"].firstMatch
-        XCTAssertTrue(dial.waitForExistence(timeout: 15))
+        let name = app.textFields["timer-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 15))
+        let dial = name.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -30))
         dial.press(forDuration: 1.2)
         let settings = app.buttons["vault-settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         XCTAssertTrue(settings.isHittable)
         app.buttons["vault-lock"].tap()
-        XCTAssertTrue(dial.waitForExistence(timeout: 12))
+        XCTAssertTrue(name.waitForExistence(timeout: 12))
         XCTAssertFalse(settings.exists)
         dial.press(forDuration: 1.2)
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
