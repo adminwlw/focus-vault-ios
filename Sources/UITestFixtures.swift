@@ -23,7 +23,8 @@ enum UITestFixtures {
     @MainActor
     static func seedMedia(in store: VaultStore) throws {
         guard ProcessInfo.processInfo.arguments.contains("-ui-seed-media"), store.activeItems.isEmpty else { return }
-        for index in 1...2 {
+        let count = ProcessInfo.processInfo.arguments.contains("-ui-seed-scroll") ? 30 : 2
+        for index in 1...count {
             let portrait = index == 1 && ProcessInfo.processInfo.arguments.contains("-ui-tall-thumbnail")
             let size = portrait ? CGSize(width: 360, height: 1200) : CGSize(width: 640, height: 480)
             let data = UIGraphicsImageRenderer(size: size).pngData { context in

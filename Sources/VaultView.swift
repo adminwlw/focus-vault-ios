@@ -38,6 +38,8 @@ struct VaultView: View {
     @State private var selectedIDs: Set<UUID> = []
     @State private var confirmBatchDelete = false
     @State private var searchText = ""
+    @State private var compactHeader = false
+    @State private var searchRequest = 0
     @State private var dateScope: VaultDateScope = .all
     @State private var selectedDay: Date?
     @State private var dateInput = Date()
@@ -225,27 +227,71 @@ struct VaultView: View {
     }
 
     private var albumBrowser: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if moving && store.activeItems.contains(where: { movingIDs.contains($0.id) && $0.albumName != nil }) {
-                    Button(L("移出当前相册")) { chooseAlbum(nil) }
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
-                }
-                VaultAlbumGrid(query: moving ? "" : searchText, editable: !moving) { album in
-                    chooseAlbum(album)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            if moving && store.activeItems.contains(where: { movingIDs.contains($0.id) && $0.albumName != nil }) {
+                Button(L("移出当前相册")) { chooseAlbum(nil) }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
             }
-            .padding(.horizontal, 18).padding(.vertical, 16)
+            VaultAlbumGrid(query: moving ? "" : searchText, editable: !moving) { album in
+                chooseAlbum(album)
+            }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .padding(.horizontal, 18).padding(.vertical, 16)
         .accessibilityIdentifier(moving ? "vault-move-grid" : "vault-album-grid")
     }
 
-    @ViewBuilder
-    private var browserContent: some View {
-        if showingAlbumGrid { albumBrowser }
-        else { vaultContent }
+    private var browserScroll: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Color.clear.frame(height: 0).id("vault-browser-top")
+                    VStack(spacing: 0) {
+                        if showsSpaceHeader {
+                            spaceHeader
+                        } else if !isSelecting && !moving && vertical != .compact {
+                            VaultCounts(items: albumItems)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 21).padding(.bottom, 10)
+                        }
+                        if !isSelecting && !moving {
+                            searchBar.id("vault-browser-search")
+                        }
+                    }
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: VaultHeaderBottom.self,
+                                                   value: geometry.frame(in: .named("vault-browser-scroll")).maxY)
+                        }
+                    }
+                    Section {
+                        if hasFilters && !showAlbums && !isSelecting && !moving { filterSummary }
+                        if showingAlbumGrid { albumBrowser }
+                        else { vaultContent }
+                    } header: {
+                        if !isSelecting && !moving {
+                            filterBar
+                                .background(Sky.paper)
+                        }
+                    }
+                }
+            }
+            .coordinateSpace(name: "vault-browser-scroll")
+            .scrollDismissesKeyboard(.interactively)
+            .onPreferenceChange(VaultHeaderBottom.self) { bottom in
+                // A lazy header can leave the view hierarchy while scrolling.
+                guard bottom != .greatestFiniteMagnitude else { return }
+                let compact = bottom <= 0
+                if compactHeader != compact { compactHeader = compact }
+            }
+            .onChange(of: searchRequest) { _ in
+                reader.scrollTo("vault-browser-search", anchor: .top)
+                DispatchQueue.main.async { searching = true }
+            }
+            .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+            .onChange(of: showAlbums) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+            .onChange(of: isSelecting) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+        }
     }
 
     private var showsSpaceHeader: Bool {
@@ -286,30 +332,15 @@ struct VaultView: View {
 
     private var navigationView: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                if showsSpaceHeader {
-                    spaceHeader
-                } else if !isSelecting && !moving && vertical != .compact {
-                    VaultCounts(items: albumItems)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 21).padding(.bottom, 10)
-                }
-                if !isSelecting && !moving {
-                    searchBar
-                    filterBar
-                    if hasFilters && !showAlbums { filterSummary }
-                }
-                browserContent
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-                        guard path.isEmpty, !store.isBusy, !moving,
-                              VaultGridSelection.canExit(startX: value.startLocation.x,
-                                                         translation: value.translation,
-                                                         selecting: isSelecting) else { return }
-                        onLock()
-                    })
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            browserScroll
+                .contentShape(Rectangle())
+                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
+                    guard path.isEmpty, !store.isBusy, !moving,
+                          VaultGridSelection.canExit(startX: value.startLocation.x,
+                                                     translation: value.translation,
+                                                     selecting: isSelecting) else { return }
+                    onLock()
+                })
             .accessibilityAction(.escape) {
                 if moving { movingIDs.removeAll() }
                 else if isSelecting { finishSelection() }
@@ -321,7 +352,14 @@ struct VaultView: View {
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
-            .toolbar { vaultToolbar }
+            .toolbar {
+                vaultToolbar
+                if compactHeader && showsSpaceHeader {
+                    ToolbarItem(placement: .principal) {
+                        Text(L("私人空间")).font(.headline).accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
 
             .overlay {
                 if store.isBusy {
@@ -407,11 +445,11 @@ struct VaultView: View {
 
     private func tab(_ text: String, active: Bool, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            VStack(spacing: 10) {
-                Text(text).font(.body.weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
+            VStack(spacing: compactHeader ? 5 : 10) {
+                Text(text).font((compactHeader ? Font.subheadline : Font.body).weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
                     .foregroundStyle(active ? Sky.blue : Color.secondary)
                 Capsule().fill(active ? Sky.blue : .clear).frame(width: 25, height: 3)
-            }.frame(maxWidth: .infinity, minHeight: 41, alignment: .bottom).contentShape(Rectangle())
+            }.frame(maxWidth: .infinity, minHeight: compactHeader ? 36 : 41, alignment: .bottom).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -480,10 +518,10 @@ struct VaultView: View {
         .zIndex(1)
     }
 
+    @ViewBuilder
     private var vaultContent: some View {
         let items = visibleItems
-        return ScrollView {
-            if items.isEmpty {
+        if items.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: hasFilters ? "magnifyingglass" : "folder.fill")
                         .font(.system(size: 80, weight: .light))
@@ -526,7 +564,6 @@ struct VaultView: View {
                 }
                 .coordinateSpace(name: "vault-selection-grid")
             }
-        }.scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder
@@ -583,7 +620,16 @@ struct VaultView: View {
     @ToolbarContentBuilder
     private var vaultToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
-            if moving {
+            if compactHeader && showsSpaceHeader {
+                Button {
+                    searching = false
+                    showManagement = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel(L("管理私人空间"))
+                .accessibilityIdentifier("vault-compact-settings")
+            } else if moving {
                 Button(L("取消")) { movingIDs.removeAll() }
             } else if isSelecting {
                 Button(L("取消")) { finishSelection() }
@@ -606,6 +652,13 @@ struct VaultView: View {
                     selectedIDs = selectedIDs.count == visibleItems.count ? [] : Set(visibleItems.map(\.id))
                 }
             } else {
+                if compactHeader {
+                    Button { searchRequest += 1 } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel(L("搜索名称、备注或日期"))
+                    .accessibilityIdentifier("vault-compact-search")
+                }
                 vaultMenu
                 Button { searching = false; showSource = true } label: { SkySymbol(icon: "plus", prominent: true) }
                     .accessibilityIdentifier("vault-import").accessibilityLabel(L("添加项目"))
@@ -1439,5 +1492,12 @@ private struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
         }
+    }
+}
+
+private struct VaultHeaderBottom: PreferenceKey {
+    static var defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }

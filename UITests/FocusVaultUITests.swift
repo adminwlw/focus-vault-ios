@@ -54,6 +54,43 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
+    func testVaultHeaderCollapsesAndSearchReturns() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-seed-scroll"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText("00837624")
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 12))
+        skip.tap()
+        replaceText(in: app.textFields["timer-duration"], with: "00837624")
+        app.buttons["timer-confirm-input"].tap()
+        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 20))
+        let scroll = app.scrollViews.firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+        scroll.swipeUp()
+        scroll.swipeUp()
+        let search = app.buttons["vault-compact-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertTrue(app.buttons["vault-compact-settings"].isHittable)
+        XCTAssertTrue(app.buttons["照片"].isHittable)
+        search.tap()
+        let field = app.textFields["vault-search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        field.typeText("UI测试照片")
+        app.buttons["取消"].tap()
+        scroll.swipeDown()
+        scroll.swipeDown()
+        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 10))
+    }
+
     func testSimulatedBiometricEntryAndRelock() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-simulate-biometric"]
