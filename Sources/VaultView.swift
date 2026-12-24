@@ -244,7 +244,7 @@ struct VaultView: View {
     private var browserScroll: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                VStack(spacing: 0) {
                     Color.clear.frame(height: 0).id("vault-browser-top")
                     VStack(spacing: 0) {
                         if showsSpaceHeader {
@@ -264,14 +264,16 @@ struct VaultView: View {
                                                    value: geometry.frame(in: .named("vault-browser-scroll")).maxY)
                         }
                     }
-                    Section {
-                        if hasFilters && !showAlbums && !isSelecting && !moving { filterSummary }
-                        if showingAlbumGrid { albumBrowser }
-                        else { vaultContent }
-                    } header: {
-                        if !isSelecting && !moving {
-                            filterBar
-                                .background(Sky.paper)
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        Section {
+                            if hasFilters && !showAlbums && !isSelecting && !moving { filterSummary }
+                            if showingAlbumGrid { albumBrowser }
+                            else { vaultContent }
+                        } header: {
+                            if !isSelecting && !moving {
+                                filterBar
+                                    .background(Sky.paper)
+                            }
                         }
                     }
                 }
