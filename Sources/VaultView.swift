@@ -256,6 +256,7 @@ struct VaultView: View {
                     }
                 }
             }
+            .clipped()
             .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: showingAlbumGrid) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: mediaFilter) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
@@ -286,8 +287,6 @@ struct VaultView: View {
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
             .toolbar { vaultToolbar }
-            .toolbarBackground(.regularMaterial, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .overlay {
                 if store.isBusy {
                     ZStack {
