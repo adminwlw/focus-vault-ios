@@ -74,6 +74,7 @@ final class FocusVaultUITests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         let tabs = app.buttons["vault-albums"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        keepScreenshot("expanded")
         let expandedY = tabs.frame.minY
         XCTAssertFalse(app.textFields["vault-search"].exists)
         scroll.swipeUp()
@@ -84,12 +85,34 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("vault-header-collapsed")
         app.buttons["视频"].tap()
         XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
+        keepScreenshot("video")
         tabs.tap()
         XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 8))
+        keepScreenshot("albums")
         app.buttons["照片"].tap()
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
+        keepScreenshot("photos")
         app.buttons["全部"].tap()
         XCTAssertTrue(app.buttons["vault-settings"].isHittable)
+        keepScreenshot("all")
+        for _ in 0..<2 {
+            scroll.swipeUp()
+            for id in ["视频","vault-albums","照片","收藏","全部"] {
+                let tab = app.buttons[id]
+                XCTAssertTrue(tab.isHittable)
+                tab.tap()
+                XCTAssertTrue(tab.isSelected)
+                if id == "收藏" { keepScreenshot("favorites") }
+            }
+            XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
+        }
+        keepScreenshot("after-repeat")
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        XCTAssertTrue(app.textFields["timer-duration"].waitForExistence(timeout: 15))
+        XCTAssertFalse(tabs.exists)
+        keepScreenshot("return-locked")
     }
 
     func testSimulatedBiometricEntryAndRelock() {
