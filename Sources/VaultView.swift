@@ -256,7 +256,6 @@ struct VaultView: View {
                     }
                 }
             }
-            .clipped()
             .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: showingAlbumGrid) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: mediaFilter) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
