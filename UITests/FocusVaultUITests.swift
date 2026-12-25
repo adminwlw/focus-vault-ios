@@ -105,7 +105,14 @@ final class FocusVaultUITests: XCTestCase {
                 let tab = app.buttons[id]
                 XCTAssertTrue(tab.isHittable)
                 tab.tap()
-                XCTAssertTrue(tab.isSelected)
+                let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in tab.isSelected }, object: tab)
+                let result = XCTWaiter.wait(for: [selected], timeout: 5)
+                if result != .completed { keepScreenshot("failed-selection-\(id)") }
+                XCTAssertEqual(result, .completed, "Selection failed: \(id)")
+                if id == "vault-albums" {
+                    XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 5))
+                    keepScreenshot("repeat-albums")
+                }
                 if id == "收藏" { keepScreenshot("favorites") }
             }
             XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
