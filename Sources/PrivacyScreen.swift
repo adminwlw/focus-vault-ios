@@ -43,12 +43,32 @@ struct PrivacyScreen: UIViewRepresentable {
             view.backgroundColor = .systemBackground
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.accessibilityViewIsModal = true
-            let icon = UIImageView(image: UIImage(systemName: "timer"))
-            icon.tintColor = .secondaryLabel
-            icon.frame = CGRect(x: (view.bounds.width - 44) / 2, y: (view.bounds.height - 44) / 2, width: 44, height: 44)
-            icon.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-            view.addSubview(icon)
+            view.isOpaque = true
+            let icon = UIImageView(image: UIImage(named: "TimeDen89D"))
+            icon.contentMode = .scaleAspectFit
+            icon.layer.cornerRadius = 19
+            icon.layer.cornerCurve = .continuous
+            icon.clipsToBounds = true
+            icon.isAccessibilityElement = false
+            let name = UILabel()
+            name.text = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Time Den"
+            name.font = .systemFont(ofSize: 23, weight: .semibold)
+            name.textColor = .label
+            name.textAlignment = .center
+            let brand = UIStackView(arrangedSubviews: [icon, name])
+            brand.axis = .vertical
+            brand.alignment = .center
+            brand.spacing = 16
+            brand.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(brand)
+            NSLayoutConstraint.activate([
+                icon.widthAnchor.constraint(equalToConstant: 84),
+                icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
+                brand.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                brand.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            ])
             window.addSubview(view)
+            view.layoutIfNeeded()
             shield = view
         }
 

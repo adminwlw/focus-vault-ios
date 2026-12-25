@@ -251,7 +251,7 @@ struct VaultView: View {
                         else { vaultContent }
                     } header: {
                         if !isSelecting && !moving {
-                            filterBar.background(Sky.paper).zIndex(2)
+                            filterBar.background(.regularMaterial, in: Rectangle()).zIndex(2)
                         }
                     }
                 }
@@ -286,6 +286,8 @@ struct VaultView: View {
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
             .toolbar { vaultToolbar }
+            .toolbarBackground(.regularMaterial, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .overlay {
                 if store.isBusy {
                     ZStack {
@@ -342,7 +344,7 @@ struct VaultView: View {
         Button(action: perform) {
             VStack(spacing: 6) {
                 Text(text).font(Font.subheadline.weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
-                    .foregroundStyle(active ? Sky.blue : Color.secondary)
+                    .foregroundStyle(active ? Sky.blue : Color.primary.opacity(0.78))
                 Capsule().fill(active ? Sky.blue : .clear).frame(width: 25, height: 3)
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .center).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
