@@ -248,7 +248,7 @@
 "开启快捷认证后可长按计时圆环。认证只由你主动触发。" = "Once biometric access is enabled, long-press the timer ring. Authentication happens only when you request it.";
 "照片和视频" = "Photos and Videos";
 "从系统照片存入时，默认在核验副本后请求删除原件。可在存入前关闭。仅在系统确认后删除，系统「最近删除」需手动清理。" = "By default, the app asks to delete originals from Photos after verifying the copies. You can turn this off before saving. Deletion requires confirmation. To remove the originals permanently, delete them from Recently Deleted in Photos.";
-"重复媒体会复用已有项目；最近删除中的同一项目会恢复。搜索支持名称、备注、相册和日期，也可单独选择日期。" = "Duplicates keep their albums and notes. Matching items in Recently Deleted are restored. Search by name, note, album or date.";
+"重复媒体会复用已有项目；最近删除中的同一项目会恢复。可按日期筛选。" = "Duplicates reuse existing items. Matches in Recently Deleted are restored. You can filter by date.";
 "视频默认暂停且静音，点击播放与声音按钮后才播放或开启声音。" = "Videos start paused and muted. Use the playback and sound buttons to play them or turn on sound.";
 "退出与导出" = "Exiting and Exporting";
 "从相册内容区最左边缘向右滑动可锁定。选择时横滑可连续勾选或取消，竖滑滚动，右滑不会退出。" = "Swipe right from the far-left edge of album content to lock. In selection mode, swipe horizontally to select or deselect and vertically to scroll. Swiping right will not exit.";
@@ -275,9 +275,6 @@
 "移动到相册" = "Move to Album";
 "私人空间" = "Private Space";
 "正在安全导入…" = "Importing Securely…";
-"搜索相册" = "Search albums";
-"搜索名称、备注或日期" = "Name, note or date";
-"清空搜索" = "Clear Search";
 "排序" = "Sort";
 "排序和筛选" = "Sort and Filter";
 "选择日期…" = "Choose Date…";
@@ -304,12 +301,11 @@
 "还没有收藏" = "No Favorites Yet";
 "“%@”为空" = "“%@” is empty";
 "存入第一张照片" = "Save Your First Photo";
-"换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。" = "Try another search or clear the filters. Your other photos and videos are still in this album.";
+"请尝试其他分类或清除日期筛选。" = "Try another category or clear the date filter.";
 "照片和视频会保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。" = "Photos and videos are stored on this iPhone. Export anything you want to keep before uninstalling the app.";
 "移动" = "Move";
 "导出" = "Export";
 "删除" = "Delete";
-"搜索：%@" = "Search: %@";
 "清除" = "Clear";
 "日期" = "Date";
 "播放视频" = "Play Video";

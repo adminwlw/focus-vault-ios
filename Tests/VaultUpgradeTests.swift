@@ -172,7 +172,7 @@ final class VaultUpgradeTests: XCTestCase {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Media").path).isEmpty)
     }
 
-    func testSearchDatesNotesAndMetadataValidation() throws {
+    func testDatesNotesAndMetadataValidation() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VaultStore(directory: root)
         try store.unlock(using: CryptoBox.randomData(count: 32))
@@ -181,11 +181,11 @@ final class VaultUpgradeTests: XCTestCase {
         let id = store.items[0].id
         try store.editMetadata(id, name: "海边", note: "周末散步")
         let item = store.items[0]
-        XCTAssertTrue(item.matches(query: "周末", dateScope: .all))
-        XCTAssertTrue(item.matches(query: "旅行", dateScope: .week))
-        XCTAssertFalse(item.matches(query: "工作", dateScope: .all))
-        XCTAssertFalse(item.matches(query: "", dateScope: .all, day: Date().addingTimeInterval(-5 * 86_400)))
-        XCTAssertFalse(item.matches(query: "", dateScope: .week, now: Date().addingTimeInterval(20 * 86_400)))
+        XCTAssertTrue(item.matches(dateScope: .all))
+        XCTAssertTrue(item.matches(dateScope: .week))
+        XCTAssertEqual(item.note, "周末散步")
+        XCTAssertFalse(item.matches(dateScope: .all, day: Date().addingTimeInterval(-5 * 86_400)))
+        XCTAssertFalse(item.matches(dateScope: .week, now: Date().addingTimeInterval(20 * 86_400)))
         XCTAssertThrowsError(try store.editMetadata(id, name: String(repeating: "长", count: 81), note: ""))
         XCTAssertEqual(store.items[0].title, "海边")
     }

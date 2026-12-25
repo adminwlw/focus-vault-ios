@@ -50,11 +50,11 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-entry-practice")
         replaceText(in: duration, with: "00998877")
         app.buttons["timer-confirm-input"].tap()
-        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 12))
         keepScreenshot("reinstall-unlocked")
     }
 
-    func testVaultHeaderCollapsesAndSearchReturns() {
+    func testVaultHeaderAndCategorySwitches() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-seed-scroll"]
         launch(app)
@@ -70,27 +70,26 @@ final class FocusVaultUITests: XCTestCase {
         skip.tap()
         replaceText(in: app.textFields["timer-duration"], with: "00837624")
         app.buttons["timer-confirm-input"].tap()
-        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 20))
         let scroll = app.scrollViews.firstMatch
-        XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+        let tabs = app.buttons["vault-albums"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        let expandedY = tabs.frame.minY
+        XCTAssertFalse(app.textFields["vault-search"].exists)
         scroll.swipeUp()
         scroll.swipeUp()
+        XCTAssertTrue(tabs.isHittable)
+        XCTAssertLessThan(tabs.frame.minY, expandedY - 12)
+        XCTAssertTrue(app.buttons["vault-settings"].isHittable)
         keepScreenshot("vault-header-collapsed")
-        print("VAULT_HEADER_UI=\(app.debugDescription)")
-        let search = app.buttons["vault-compact-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
-        XCTAssertTrue(search.isHittable)
-        XCTAssertTrue(app.buttons["vault-compact-settings"].isHittable)
-        XCTAssertTrue(app.buttons["照片"].isHittable)
-        search.tap()
-        let field = app.textFields["vault-search"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
-        field.typeText("UI测试照片")
-        app.buttons["取消"].tap()
-        scroll.swipeDown()
-        scroll.swipeDown()
-        XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 10))
+        app.buttons["视频"].tap()
+        XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
+        tabs.tap()
+        XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 8))
+        app.buttons["照片"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
+        app.buttons["全部"].tap()
+        XCTAssertTrue(app.buttons["vault-settings"].isHittable)
     }
 
     func testSimulatedBiometricEntryAndRelock() {
@@ -311,7 +310,7 @@ final class FocusVaultUITests: XCTestCase {
         if app.otherElements["entry-practice-hint"].exists || app.buttons["暂不练习"].exists {
             replaceText(in: duration, with: passcode)
             app.buttons["timer-confirm-input"].tap()
-            XCTAssertTrue(app.staticTexts["vault-title"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 8))
             keepScreenshot("02-entry-practice-complete")
             app.buttons["vault-lock"].tap()
             XCTAssertTrue(timerTitle.waitForExistence(timeout: 5))
@@ -355,7 +354,7 @@ final class FocusVaultUITests: XCTestCase {
 
         replaceText(in: duration, with: passcode)
         app.buttons["timer-start"].tap()
-        let vaultTitle = app.staticTexts["vault-title"]
+        let vaultTitle = app.navigationBars["私人空间"]
         XCTAssertTrue(vaultTitle.waitForExistence(timeout: 5))
         assertContained(vaultTitle, in: app)
         keepScreenshot("04-private-vault-media")
@@ -577,7 +576,7 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("08-video-audio")
     }
 
-    func testOrganizingVideoSearchTrashAndBatchExport() throws {
+    func testOrganizingVideoFiltersTrashAndBatchExport() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-seed-video"]
         launch(app)
@@ -617,19 +616,10 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(duration.waitForExistence(timeout: 5))
         replaceText(in: duration, with: "12345678")
         app.buttons["timer-confirm-input"].tap()
-        let search = app.textFields["vault-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 8))
-        search.tap(); search.typeText("周末\n")
-        XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["视频"].waitForExistence(timeout: 8))
+        app.buttons["视频"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "vault-media-link").count, 1)
-        keepScreenshot("16-search-note")
-        replaceText(in: search, with: "没有这个项目")
-        search.typeText("\n")
-        XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["vault-lock"].isHittable)
-        keepScreenshot("17-filter-no-results")
-        app.buttons["清除"].tap()
-        if app.buttons["取消"].exists { app.buttons["取消"].tap() }
+        app.buttons["全部"].tap()
         openMenu(app.buttons["vault-calendar"])
         app.buttons["选择日期…"].tap()
         XCTAssertTrue(app.navigationBars["按日期查找"].waitForExistence(timeout: 5))
@@ -659,7 +649,7 @@ final class FocusVaultUITests: XCTestCase {
         app.navigationBars["最近删除"].buttons["完成"].tap()
         let settingsButton = app.buttons["vault-settings"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(settingsButton.frame.minX, app.staticTexts["vault-title"].frame.maxX)
+        XCTAssertGreaterThan(settingsButton.frame.minX, app.windows.firstMatch.frame.midX)
         settingsButton.tap()
         app.buttons["面容 ID / 触控 ID"].tap()
         XCTAssertTrue(app.switches["vault-biometric-toggle"].waitForExistence(timeout: 5))

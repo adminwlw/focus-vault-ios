@@ -14,7 +14,6 @@ struct VaultView: View {
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var vertical
-    @FocusState private var searching: Bool
     @State private var showSource = false
     @State private var showFiles = false
     @State private var nextSource: ImportSource?
@@ -37,10 +36,6 @@ struct VaultView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var confirmBatchDelete = false
-    @State private var searchText = ""
-    @State private var compactHeader = false
-    @State private var browserScrollOffset: CGFloat = 0
-    @State private var searchRequest = 0
     @State private var dateScope: VaultDateScope = .all
     @State private var selectedDay: Date?
     @State private var dateInput = Date()
@@ -69,7 +64,7 @@ struct VaultView: View {
         let filtered = albumItems.filter { item in
             (!favoritesOnly || item.isFavorite)
                 && (mediaFilter == nil || item.mediaKind == mediaFilter)
-                && item.matches(query: searchText, dateScope: dateScope, day: selectedDay)
+                && item.matches(dateScope: dateScope, day: selectedDay)
         }
         guard sortOrder == .capturedNewest else { return filtered }
         return filtered.sorted { ($0.capturedAt ?? $0.importedAt) > ($1.capturedAt ?? $1.importedAt) }
@@ -84,7 +79,6 @@ struct VaultView: View {
                     finishSelection()
                 }
             }
-            .onChange(of: searchText) { _ in finishSelection() }
             .onChange(of: dateScope) { _ in finishSelection() }
             .onChange(of: selectedDay) { _ in finishSelection() }
             .alert(L("新建相册"), isPresented: $showNewAlbum) {
@@ -95,8 +89,7 @@ struct VaultView: View {
                     tryAction {
                         let album = try store.createAlbum(newAlbumName, moving: movingIDs)
                         newAlbumName = ""
-                        if showAlbums { searchText = "" }
-                        else { openAlbum(album) }
+                        if !showAlbums { openAlbum(album) }
                     }
                 }
                 .disabled(newAlbumName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -206,14 +199,12 @@ struct VaultView: View {
     }
 
     private func browseAlbums() {
-        searching = false
         selectedAlbum = nil
         clearFilters()
         showAlbums = true
     }
 
     private func openAlbum(_ album: String?) {
-        searching = false
         showAlbums = false
         movingIDs.removeAll()
         selectedAlbum = album
@@ -234,7 +225,7 @@ struct VaultView: View {
                     .font(.subheadline)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
             }
-            VaultAlbumGrid(query: moving ? "" : searchText, editable: !moving) { album in
+            VaultAlbumGrid(editable: !moving) { album in
                 chooseAlbum(album)
             }
         }
@@ -245,85 +236,31 @@ struct VaultView: View {
     private var browserScroll: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: 0).id("vault-browser-top")
-                    VStack(spacing: 0) {
-                        if showsSpaceHeader {
-                            spaceHeader
-                        } else if !isSelecting && !moving && vertical != .compact {
-                            VaultCounts(items: albumItems)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 21).padding(.bottom, 10)
-                        }
-                        if !isSelecting && !moving {
-                            searchBar.id("vault-browser-search")
-                        }
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Color.clear.frame(height: 1).id("vault-browser-top")
+                    if !isSelecting && !moving && vertical != .compact {
+                        VaultCounts(items: albumItems)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.bottom, 8)
                     }
-                    .background(ScrollOffsetProbe(offset: $browserScrollOffset))
-                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        Section {
-                            if hasFilters && !showAlbums && !isSelecting && !moving { filterSummary }
-                            if showingAlbumGrid { albumBrowser }
-                            else { vaultContent }
-                        } header: {
-                            if !isSelecting && !moving {
-                                filterBar
-                                    .background(Sky.paper)
-                            }
+                    Section {
+                        if (dateScope != .all || selectedDay != nil) && !showingAlbumGrid && !isSelecting {
+                            filterSummary
+                        }
+                        if showingAlbumGrid { albumBrowser }
+                        else { vaultContent }
+                    } header: {
+                        if !isSelecting && !moving {
+                            filterBar.background(Sky.paper).zIndex(2)
                         }
                     }
                 }
-            }
-            .coordinateSpace(name: "vault-browser-scroll")
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: browserScrollOffset) { offset in
-                let compact = offset > 130
-                if compactHeader != compact { compactHeader = compact }
-            }
-            .onChange(of: searchRequest) { _ in
-                reader.scrollTo("vault-browser-search", anchor: .top)
-                DispatchQueue.main.async { searching = true }
             }
             .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
-            .onChange(of: showAlbums) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
-            .onChange(of: isSelecting) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+            .onChange(of: showingAlbumGrid) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+            .onChange(of: mediaFilter) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
+            .onChange(of: favoritesOnly) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
         }
-    }
-
-    private var showsSpaceHeader: Bool {
-        selectedAlbum == nil && !moving && !isSelecting
-    }
-
-    private var spaceHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("私人空间"))
-                    .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("vault-title")
-                if vertical != .compact {
-                    VaultCounts(items: albumItems)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button {
-                searching = false
-                showManagement = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("管理私人空间"))
-            .accessibilityIdentifier("vault-settings")
-        }
-        .padding(.leading, 21)
-        .padding(.trailing, 10)
-        .padding(.bottom, vertical == .compact ? 4 : 10)
     }
 
     private var navigationView: some View {
@@ -343,20 +280,12 @@ struct VaultView: View {
                 else if showAlbums { openAlbum(nil) }
                 else { onLock() }
             }
-            .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? (isSelecting ? L("私人空间") : "")))
-            .navigationBarTitleDisplayMode(isSelecting && selectedAlbum == nil && !moving ? .large : .inline)
+            .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? L("私人空间")))
+            .navigationBarTitleDisplayMode(moving || selectedAlbum != nil || vertical == .compact ? .inline : .large)
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
-            .toolbar {
-                vaultToolbar
-                if compactHeader && showsSpaceHeader {
-                    ToolbarItem(placement: .principal) {
-                        Text(L("私人空间")).font(.headline).accessibilityAddTraits(.isHeader)
-                    }
-                }
-            }
-
+            .toolbar { vaultToolbar }
             .overlay {
                 if store.isBusy {
                     ZStack {
@@ -402,36 +331,6 @@ struct VaultView: View {
         }
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(showAlbums ? L("搜索相册") : L("搜索名称、备注或日期"), text: $searchText)
-                    .focused($searching)
-                    .submitLabel(.search).onSubmit { searching = false }
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("vault-search")
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel(L("清空搜索"))
-                }
-            }
-            .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 42)
-            .background(Sky.soft, in: RoundedRectangle(cornerRadius: 14))
-            if searching {
-                Button(L("取消")) { searching = false; searchText = "" }
-            } else if !showAlbums {
-                Menu {
-                    Picker(L("排序"), selection: $sortOrder) {
-                        ForEach(VaultSortOrder.allCases) { order in Text(L(order.rawValue)).tag(order) }
-                    }
-                    dateMenuItems
-                } label: { SkySymbol(icon: "slider.horizontal.3") }
-                .accessibilityLabel(L("排序和筛选"))
-            }
-        }.padding(.horizontal, 19).padding(.bottom, 6)
-    }
-
     @ViewBuilder private var dateMenuItems: some View {
         ForEach(VaultDateScope.allCases) { scope in
             Button(L(scope.rawValue)) { selectedDay = nil; dateScope = scope }
@@ -441,11 +340,11 @@ struct VaultView: View {
 
     private func tab(_ text: String, active: Bool, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            VStack(spacing: compactHeader ? 5 : 10) {
-                Text(text).font((compactHeader ? Font.subheadline : Font.body).weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
+            VStack(spacing: 6) {
+                Text(text).font(Font.subheadline.weight(active ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.65)
                     .foregroundStyle(active ? Sky.blue : Color.secondary)
                 Capsule().fill(active ? Sky.blue : .clear).frame(width: 25, height: 3)
-            }.frame(maxWidth: .infinity, minHeight: compactHeader ? 36 : 41, alignment: .bottom).contentShape(Rectangle())
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .center).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -519,7 +418,7 @@ struct VaultView: View {
         let items = visibleItems
         if items.isEmpty {
                 VStack(spacing: 16) {
-                    Image(systemName: hasFilters ? "magnifyingglass" : "folder.fill")
+                    Image(systemName: hasFilters ? "line.3.horizontal.decrease.circle" : "folder.fill")
                         .font(.system(size: 80, weight: .light))
                         .foregroundStyle(LinearGradient(colors: [.cyan, Sky.blue], startPoint: .top, endPoint: .bottom))
                         .shadow(color: Sky.blue.opacity(0.22), radius: 16, y: 10)
@@ -603,7 +502,7 @@ struct VaultView: View {
         if item.albumName != nil {
             Button { tryAction { try store.setCover(item) } } label: { Label(L("设为相册封面"), systemImage: "photo") }
         }
-        Button { searching = false; movingIDs = [item.id] } label: {
+        Button { movingIDs = [item.id] } label: {
             Label(L("移动到相册"), systemImage: "folder")
         }
         Button(role: .destructive) {
@@ -616,16 +515,7 @@ struct VaultView: View {
     @ToolbarContentBuilder
     private var vaultToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
-            if compactHeader && showsSpaceHeader {
-                Button {
-                    searching = false
-                    showManagement = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel(L("管理私人空间"))
-                .accessibilityIdentifier("vault-compact-settings")
-            } else if moving {
+            if moving {
                 Button(L("取消")) { movingIDs.removeAll() }
             } else if isSelecting {
                 Button(L("取消")) { finishSelection() }
@@ -636,7 +526,6 @@ struct VaultView: View {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
             if showingAlbumGrid {
                 Button {
-                    searching = false
                     newAlbumName = ""
                     showNewAlbum = true
                 } label: {
@@ -648,17 +537,15 @@ struct VaultView: View {
                     selectedIDs = selectedIDs.count == visibleItems.count ? [] : Set(visibleItems.map(\.id))
                 }
             } else {
-                if compactHeader {
-                    Button { searchRequest += 1 } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .accessibilityLabel(L("搜索名称、备注或日期"))
-                    .accessibilityIdentifier("vault-compact-search")
-                }
                 vaultMenu
-                Button { searching = false; showSource = true } label: { SkySymbol(icon: "plus", prominent: true) }
+                Button { showSource = true } label: { SkySymbol(icon: "plus", prominent: true) }
                     .accessibilityIdentifier("vault-import").accessibilityLabel(L("添加项目"))
                     .disabled(store.isBusy)
+            }
+            if !moving && !isSelecting && selectedAlbum == nil {
+                Button { showManagement = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel(L("管理私人空间"))
+                    .accessibilityIdentifier("vault-settings")
             }
         }
     }
@@ -732,7 +619,7 @@ struct VaultView: View {
     }
 
     private var emptyDescription: String {
-        if hasFilters { return L("换个关键词或清除筛选试试，其他照片和视频仍保留在当前相册中。") }
+        if hasFilters { return L("请尝试其他分类或清除日期筛选。") }
         return L("照片和视频会保存在这台 iPhone 上。卸载 App 前，请先导出要保留的内容。")
     }
 
@@ -780,7 +667,7 @@ struct VaultView: View {
     }
 
     private var hasFilters: Bool {
-        favoritesOnly || mediaFilter != nil || dateScope != .all || selectedDay != nil || !searchText.isEmpty
+        favoritesOnly || mediaFilter != nil || dateScope != .all || selectedDay != nil
     }
 
     private func clearFilters() {
@@ -788,7 +675,6 @@ struct VaultView: View {
         mediaFilter = nil
         dateScope = .all
         selectedDay = nil
-        searchText = ""
         finishSelection()
     }
 
@@ -796,7 +682,7 @@ struct VaultView: View {
         HStack {
             Text([favoritesOnly ? L("收藏") : nil, mediaFilter == .photo ? L("照片") : mediaFilter == .video ? L("视频") : nil,
                   dateScope != .all ? L(dateScope.rawValue) : nil,
-                  selectedDay?.formatted(date: .numeric, time: .omitted), searchText.isEmpty ? nil : L("搜索：%@", String(describing: searchText))]
+                  selectedDay?.formatted(date: .numeric, time: .omitted)]
                 .compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             Spacer()
@@ -825,7 +711,6 @@ struct VaultView: View {
     }
 
     private func beginSelection() {
-        searching = false
         selectedIDs.removeAll()
         isSelecting = true
     }
@@ -1487,45 +1372,6 @@ private struct CameraPicker: UIViewControllerRepresentable {
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
-        }
-    }
-}
-
-private struct ScrollOffsetProbe: UIViewRepresentable {
-    @Binding var offset: CGFloat
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        let coordinator = context.coordinator
-        let binding = $offset
-        DispatchQueue.main.async { [weak uiView] in
-            guard let uiView else { return }
-            coordinator.observeScrollView(above: uiView, offset: binding)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    final class Coordinator {
-        private weak var scrollView: UIScrollView?
-        private var observation: NSKeyValueObservation?
-
-        func observeScrollView(above view: UIView, offset: Binding<CGFloat>) {
-            var ancestor = view.superview
-            while let current = ancestor, !(current is UIScrollView) {
-                ancestor = current.superview
-            }
-            guard let scrollView = ancestor as? UIScrollView, self.scrollView !== scrollView else { return }
-            self.scrollView = scrollView
-            observation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { scroll, _ in
-                let value = max(0, scroll.contentOffset.y)
-                DispatchQueue.main.async { offset.wrappedValue = value }
-            }
         }
     }
 }

@@ -128,18 +128,24 @@ struct RootView: View {
     }
 
     private func openUnlockedVault() {
-        // A system biometric prompt can return while the scene is still inactive.
-        // Present only after activation. The active-phase handler retries this call.
-        guard launchMode == .existing, authStore.isUnlocked, scenePhase == .active else { return }
-        guard !showVault else { return }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { showVault = true }
+        guard launchMode == .existing, authStore.isUnlocked, scenePhase != .background else { return }
+        // Start loading once credentials match, even while Face ID is dismissing.
+        // Only the active scene may present the cover.
+        if scenePhase == .active && !showVault {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { showVault = true }
+        }
+        guard opening == nil, !vaultStore.isLoaded else { return }
         opening = Task { @MainActor in
             do {
                 try Task.checkCancellation()
                 try await vaultStore.open(using: authStore.vaultKey())
+                try Task.checkCancellation()
                 authStore.recordReady()
+                if authStore.usedBiometrics && !showVault {
+                    await vaultStore.prepareFirstThumbnails()
+                }
                 #if DEBUG
                 try UITestFixtures.seedMedia(in: vaultStore)
                 #endif
@@ -153,7 +159,7 @@ struct RootView: View {
 
     private func lockVault() {
         // Scene, application and dismissal callbacks can all describe one exit.
-        guard showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
+        guard opening != nil || showVault || authStore.isUnlocked || vaultStore.isLoaded || authStore.biometricBusy else { return }
         opening?.cancel()
         opening = nil
         showVault = false

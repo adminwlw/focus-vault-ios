@@ -7,21 +7,19 @@ struct VaultAlbumGrid: View {
     @State private var name = ""
     @State private var deleting: String?
     @State private var errorMessage: String?
-    var query = ""
     var editable = false
     var selected: String?
     let choose: (String) -> Void
 
     var body: some View {
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let albums = store.albums.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
+        let albums = store.albums
         let groups = Dictionary(grouping: store.activeItems, by: { $0.albumName ?? "" })
         let column = GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 196 : 128), spacing: 16)
         Group {
             if albums.isEmpty {
-                EmptyStateView(search.isEmpty ? L("还没有相册") : L("没有符合条件的相册"),
+                EmptyStateView(L("还没有相册"),
                                systemImage: "folder",
-                               description: search.isEmpty ? L("点右上角「新建相册」创建一个相册。") : L("换个名称试试。"))
+                               description: L("点右上角「新建相册」创建一个相册。"))
                     .padding(.top, 30)
             } else {
                 LazyVGrid(columns: [column], alignment: .leading, spacing: 18) {

@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-15
     timeout-minutes: 60
 
     steps:
@@ -58,7 +58,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.17"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "43"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "44"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
           test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
@@ -81,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TimeDen-iOS-0.4.17-build-43
+          name: TimeDen-iOS-0.4.17-build-44
           path: |
             build/TimeDen-0.4.17-unsigned.ipa
             build/TimeDen-0.4.17-unsigned.ipa.sha256
@@ -118,7 +118,7 @@ jobs:
           fi
           xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
-            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultLocksWithManagementOpen -only-testing:FocusVaultUITests/FocusVaultUITests/testSimulatedBiometricEntryAndRelock -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderCollapsesAndSearchReturns "${extra[@]}" \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultLocksWithManagementOpen -only-testing:FocusVaultUITests/FocusVaultUITests/testSimulatedBiometricEntryAndRelock -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches "${extra[@]}" \
             -resultBundlePath build/Storage.xcresult 2>&1 | tee build/storage.log
 
       - name: Inspect simulator process on test failure

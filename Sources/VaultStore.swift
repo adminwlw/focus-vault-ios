@@ -35,6 +35,7 @@ final class VaultStore: ObservableObject {
     private let indexURL: URL
     private let exportURL: URL
     private var installationID: Data?
+    private var firstThumbnails: [UUID: Data] = [:]
     private var maintenance: Task<Void, Never>?
     private var sessionID = UUID()
     private var importTask: Task<VaultImportResult, Never>?
@@ -111,6 +112,7 @@ final class VaultStore: ObservableObject {
     }
 
     func lock() {
+        firstThumbnails.removeAll()
         maintenance?.cancel()
         maintenance = nil
         importTask?.cancel()
@@ -516,8 +518,28 @@ final class VaultStore: ObservableObject {
         return data
     }
 
+    func prepareFirstThumbnails() async {
+        let session = sessionID
+        let files = activeItems.prefix(12).map { ($0.id, thumbnailFileURL(for: $0.id)) }
+        let cached = try? await VaultMediaFile.run {
+            var result: [UUID: Data] = [:]
+            var remaining = 4 * 1024 * 1024
+            for (id, url) in files {
+                try Task.checkCancellation()
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size > 0, size <= remaining, let data = try? Data(contentsOf: url) else { continue }
+                result[id] = data
+                remaining -= data.count
+            }
+            return result
+        }
+        guard !Task.isCancelled, session == sessionID, isLoaded else { return }
+        firstThumbnails = cached ?? [:]
+    }
+
     func thumbnailData(for item: VaultItem) async throws -> Data {
         guard isLoaded else { throw CancellationError() }
+        if let data = firstThumbnails.removeValue(forKey: item.id) { return data }
         let session = sessionID
         let url = thumbnailFileURL(for: item.id)
         let original = mediaFileURL(for: item)

@@ -143,7 +143,7 @@ enum VaultDateScope: String, CaseIterable, Identifiable {
 }
 
 extension VaultItem {
-    func matches(query: String, dateScope: VaultDateScope, day: Date? = nil, now: Date = Date()) -> Bool {
+    func matches(dateScope: VaultDateScope, day: Date? = nil, now: Date = Date()) -> Bool {
         let date = capturedAt ?? importedAt
         let calendar = Calendar.current
         if let day, !calendar.isDate(date, inSameDayAs: day) { return false }
@@ -155,12 +155,7 @@ extension VaultItem {
         case .year:
             guard calendar.component(.year, from: date) == calendar.component(.year, from: now) else { return false }
         }
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return true }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return [title, originalName, note ?? "", albumName ?? "", formatter.string(from: date)]
-            .contains { $0.localizedCaseInsensitiveContains(needle) }
+        return true
     }
 }
 
