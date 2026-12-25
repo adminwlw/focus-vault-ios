@@ -1,4 +1,4 @@
-name: Build 46 UI evidence
+name: Build 47 UI evidence
 on:
   push:
     branches: [qa/build45-cover]
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [dark]
+        mode: [light, dark, timer]
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -26,13 +26,16 @@ jobs:
         timeout-minutes: 8
         run: |
           xcrun simctl bootstatus "$UDID"
-          xcrun simctl ui "$UDID" appearance ${{ matrix.mode }}
+          mode=${{ matrix.mode }}
+          xcrun simctl ui "$UDID" appearance "${mode/timer/light}"
       - timeout-minutes: 32
         run: |
           set -o pipefail
           target=testVaultHeaderAndCategorySwitches
-          if [[ "${{ matrix.mode }}" == "light" ]]; then target=testGalleryMenuPlacement; fi
-          xcodebuild test -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
+          extra=()
+          if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testDurationKeyboardAndPreviewLock; fi
+          if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests); fi
+          xcodebuild test "${extra[@]}" -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
       - if: always()
         run: |
           dir=$(xcrun simctl get_app_container "$UDID" com.sim360.focusvault data) || true

@@ -225,18 +225,29 @@ final class FocusVaultUITests: XCTestCase {
 
         let duration = app.textFields["timer-duration"]
         let start = app.buttons["timer-start"]
+        app.buttons["计时结束提醒"].tap()
+        let reminder = app.alerts.firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 10))
+        XCTAssertEqual(reminder.frame.midX, app.frame.midX, accuracy: 5)
+        XCTAssertEqual(reminder.frame.midY, app.frame.midY, accuracy: 55)
+        keepScreenshot("reminder-center")
+        reminder.buttons["取消"].tap()
         let done = app.toolbars.buttons["完成"]
         let confirm = app.buttons["timer-confirm-input"]
         let keyboard = app.keyboards.firstMatch
-        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "60"), (passcode, "60"), ("1440", "1440")] {
+        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "1441"), (passcode, "1441"), ("1440", "1440")] {
             replaceText(in: duration, with: input)
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
             XCTAssertEqual(duration.value as? String, expected)
+            if input == "1441" {
+                XCTAssertTrue(app.staticTexts["timer-readout"].label.contains("24:01:00"))
+                keepScreenshot("duration-1441")
+            }
             XCTAssertTrue(start.isHittable)
             XCTAssertFalse(app.buttons["vault-lock"].exists)
         }
-        replaceText(in: duration, with: "1234")
+        replaceText(in: duration, with: "1500")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(start.isHittable)
         XCTAssertTrue(duration.isHittable)
@@ -247,9 +258,12 @@ final class FocusVaultUITests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(start.isHittable)
-        XCTAssertEqual(duration.value as? String, "1234")
+        XCTAssertEqual(duration.value as? String, "1500")
         XCTAssertFalse(app.staticTexts["计时中"].exists)
+        keepScreenshot("duration-1500")
         start.tap()
+        sleep(3)
+        keepScreenshot("running-1500")
         XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
         app.buttons["暂停"].tap()
         XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 5))
@@ -257,7 +271,7 @@ final class FocusVaultUITests: XCTestCase {
         app.launchArguments = ["-ui-seed-media"]
         launch(app)
         XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 15))
-        XCTAssertEqual(duration.value as? String, "1234")
+        XCTAssertEqual(duration.value as? String, "1500")
         app.buttons["结束"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         app.terminate()
@@ -767,4 +781,3 @@ final class FocusVaultUITests: XCTestCase {
         add(attachment)
     }
 }
-

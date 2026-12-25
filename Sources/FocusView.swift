@@ -45,13 +45,13 @@ struct FocusView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle(L("计时器"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(L("计时结束提醒"), isPresented: $showReminders, titleVisibility: .visible) {
+            .alert(L("计时结束提醒"), isPresented: $showReminders) {
                 Button(store.remindersEnabled ? L("关闭提醒") : L("开启提醒")) { store.remindersEnabled.toggle() }
                 Button(L("取消"), role: .cancel) {}
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showReminders = true } label: {
+                    Button { focusedField = nil; showReminders = true } label: {
                         SkySymbol(icon: store.remindersEnabled ? "bell.fill" : "bell")
                     }.accessibilityLabel(L("计时结束提醒"))
                 }
@@ -233,7 +233,9 @@ struct FocusView: View {
     }
 
     private var dialFraction: Double {
-        isEditable ? Double(shownMinutes) / Double(FocusTimerState.maximumMinutes) : max(0, min(1, 1 - store.progress))
+        guard isEditable else { return max(0, min(1, 1 - store.progress)) }
+        let turn = MinuteDial.minutesPerTurn
+        return Double((shownMinutes - 1) % turn + 1) / Double(turn)
     }
 
     private var compactDial: some View {
@@ -241,6 +243,7 @@ struct FocusView: View {
             .frame(width: 124, height: 124)
             .overlay {
                 Text(formattedTime(dialSeconds))
+                    .accessibilityIdentifier("timer-readout")
                     .font(.system(size: 28, weight: .regular, design: .rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     .padding(.horizontal, 18)
@@ -260,6 +263,7 @@ struct FocusView: View {
                     .accessibilityIdentifier("timer-name")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Text(formattedTime(dialSeconds))
+                    .accessibilityIdentifier("timer-readout")
                     .font(.system(size: min(timerTextSize, side * 0.245), weight: .thin, design: .rounded))
                     .monospacedDigit().minimumScaleFactor(0.35).lineLimit(1)
                     .accessibilityLabel(L("剩余时间 %@", String(describing: formattedTime(dialSeconds))))
@@ -268,7 +272,7 @@ struct FocusView: View {
                 } else {
                     HStack(spacing: 4) {
                         let end = (store.state.endDate ?? Date().addingTimeInterval(Double(dialSeconds)))
-                            .formatted(date: .omitted, time: .shortened)
+                            .formatted(date: dialSeconds >= 86_400 ? .numeric : .omitted, time: .shortened)
                         Image(systemName: store.remindersEnabled ? "bell" : "clock")
                         ViewThatFits(in: .horizontal) {
                             Text(L("结束时间 %@", end))
@@ -418,7 +422,7 @@ struct FocusView: View {
                 onVaultUnlocked()
                 return
             case .unavailable:
-                // Never save a possible four-digit passcode as a timer during a lockout.
+                // Never save a possible passcode as a timer during a lockout.
                 cancelInput()
                 if entryPractice { practiceError = true }
                 return

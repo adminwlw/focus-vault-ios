@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum MinuteDial {
+    static let minutesPerTurn = 24 * 60
     static let tickCount = 120
 
     struct TickFeedback {
@@ -9,10 +10,10 @@ enum MinuteDial {
         // Crossing several marks in one frame still produces a single pulse.
         mutating func consume(from old: Int, to new: Int, at time: TimeInterval) -> Bool {
             guard old != new else { return false }
-            let stride = FocusTimerState.maximumMinutes / MinuteDial.tickCount
+            let stride = MinuteDial.minutesPerTurn / MinuteDial.tickCount
             let offset = new < old ? 1 : 0
             let crossed = (old - offset) / stride != (new - offset) / stride
-            guard crossed || new == 1 || new == FocusTimerState.maximumMinutes else { return false }
+            guard crossed || new == 1 || new == MinuteDial.minutesPerTurn else { return false }
             if let lastPulse, time - lastPulse < 0.08 { return false }
             lastPulse = time
             return true
@@ -27,7 +28,7 @@ enum MinuteDial {
         guard diameter > 0, hypot(dx, dy) > diameter * 0.18 else { return nil }
         let angle = atan2(dx, -dy)
         let fraction = (angle < 0 ? angle + 2 * .pi : angle) / (2 * .pi)
-        let limit = FocusTimerState.maximumMinutes
+        let limit = MinuteDial.minutesPerTurn
         let value = max(1, min(limit, Int((fraction * CGFloat(limit)).rounded())))
         if let previous {
             if previous > 3 * limit / 4 && value < limit / 4 { return limit }
