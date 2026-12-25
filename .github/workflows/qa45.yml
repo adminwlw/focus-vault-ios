@@ -10,12 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         mode: [light, dark]
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - run: |
-          xcodebuild -version
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash .github/generate-project.sh
           mkdir evidence
           xcrun simctl list devices available -j > devices.json
@@ -45,6 +45,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 
