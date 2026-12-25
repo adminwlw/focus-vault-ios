@@ -197,11 +197,11 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertEqual(restored, original)
     }
 
-    func testDurationAcceptsOnlyOneToFourDigitsWithinOneDay() {
-        for text in ["1", "25", "0090", "1234", "1440"] {
+    func testDurationAcceptsUpToFiveDigitsAcrossDays() {
+        for text in ["1", "25", "0090", "1234", "1440", "1441", "1500", "25000", "99999"] {
             XCTAssertEqual(FocusTimerState.minutes(from: text), Int(text))
         }
-        for text in ["", "0", "1441", "25000", "000025", "00998877", "+30", "1.5", " 30"] {
+        for text in ["", "0", "100000", "000025", "00998877", "+30", "1.5", " 30"] {
             XCTAssertNil(FocusTimerState.minutes(from: text))
         }
     }
@@ -242,6 +242,28 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertEqual(timer.state.phase, .idle)
         XCTAssertNil(timer.state.endDate)
         XCTAssertNil(timer.state.sessionID)
+    }
+
+    @MainActor
+    func testMultiDayCountdownAndPausedRestore() {
+        let defaults = UserDefaults.standard
+        let key = "focus-timer-state-v1"
+        let saved = defaults.data(forKey: key)
+        defaults.removeObject(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let timer = FocusTimerStore(nowProvider: { now }, deliverAlerts: false)
+        timer.configure(taskName: "测试", seconds: 1500 * 60)
+        timer.start()
+        XCTAssertEqual(timer.remainingSeconds, 90_000)
+        now.addTimeInterval(1)
+        timer.refresh()
+        XCTAssertEqual(timer.remainingSeconds, 89_999)
+        now.addTimeInterval(86_400)
+        timer.pause()
+        let restored = FocusTimerStore(nowProvider: { now }, deliverAlerts: false)
+        XCTAssertEqual(restored.state.displayMinutes, 1500)
+        XCTAssertEqual(restored.remainingSeconds, 3599)
     }
 
     @MainActor

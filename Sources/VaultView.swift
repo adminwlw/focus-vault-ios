@@ -14,6 +14,7 @@ struct VaultView: View {
     @EnvironmentObject private var store: VaultStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var vertical
+    @State private var compactHeader = false
     @State private var showSource = false
     @State private var showFiles = false
     @State private var nextSource: ImportSource?
@@ -238,6 +239,9 @@ struct VaultView: View {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Color.clear.frame(height: 1).id("vault-browser-top")
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            proxy.frame(in: .named("vault-scroll")).minY < -12
+                        } action: { compactHeader = $0 }
                     if !isSelecting && !moving && vertical != .compact {
                         VaultCounts(items: albumItems)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,6 +260,7 @@ struct VaultView: View {
                     }
                 }
             }
+            .coordinateSpace(name: "vault-scroll")
             .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: showingAlbumGrid) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
             .onChange(of: mediaFilter) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
@@ -281,7 +286,9 @@ struct VaultView: View {
                 else { onLock() }
             }
             .navigationTitle(moving ? L("移动到相册") : (selectedAlbum ?? L("私人空间")))
-            .navigationBarTitleDisplayMode(moving || selectedAlbum != nil || vertical == .compact ? .inline : .large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Sky.paper, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationDestination(for: VaultItem.self) { item in
                 VaultDetailView(itemID: item.id, galleryIDs: visibleItems.map(\.id), onLock: onLock)
             }
@@ -514,6 +521,15 @@ struct VaultView: View {
 
     @ToolbarContentBuilder
     private var vaultToolbar: some ToolbarContent {
+        // Keep the title outside the scroll-edge blur, including during category changes.
+        if selectedAlbum == nil && !moving && !isSelecting && vertical != .compact {
+            ToolbarItem(placement: .principal) {
+                Text(L("私人空间"))
+                    .font(compactHeader ? .headline : .title3.bold())
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
         ToolbarItem(placement: .navigationBarLeading) {
             if moving {
                 Button(L("取消")) { movingIDs.removeAll() }
