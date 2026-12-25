@@ -74,6 +74,7 @@ final class FocusVaultUITests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         let tabs = app.buttons["vault-albums"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        keepScreenshot("entry")
         sleep(3)
         keepScreenshot("expanded")
         let expandedY = tabs.frame.minY
@@ -86,6 +87,7 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("vault-header-collapsed")
         app.buttons["视频"].tap()
         XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
+        keepScreenshot("switch-video")
         sleep(3)
         keepScreenshot("video")
         tabs.tap()

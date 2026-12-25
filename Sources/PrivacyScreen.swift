@@ -70,15 +70,6 @@ struct PrivacyScreen: UIViewRepresentable {
             window.addSubview(view)
             view.layoutIfNeeded()
             shield = view
-            #if targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("-ui-seed-scroll") {
-                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let capture = UIGraphicsImageRenderer(bounds: window.bounds).image { ctx in
-                    window.layer.render(in: ctx.cgContext)
-                }
-                try? capture.pngData()?.write(to: folder.appendingPathComponent("qa-\(UUID().uuidString).png"))
-            }
-            #endif
         }
 
         @objc private func uncover() {

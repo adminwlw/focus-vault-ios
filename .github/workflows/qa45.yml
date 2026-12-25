@@ -1,4 +1,4 @@
-name: Build 45 UI evidence
+name: Build 46 UI evidence
 on:
   push:
     branches: [qa/build45-cover]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15
-    timeout-minutes: 18
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -19,14 +19,14 @@ jobs:
           echo "UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id" || true
       - name: Check boot and set light appearance
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           xcrun simctl bootstatus "$UDID"
           xcrun simctl ui "$UDID" appearance light
-      - timeout-minutes: 12
+      - timeout-minutes: 24
         run: |
           set -o pipefail
-          xcodebuild test -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
+          xcodebuild test -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultLocksWithManagementOpen -only-testing:FocusVaultUITests/FocusVaultUITests/testSimulatedBiometricEntryAndRelock -only-testing:FocusVaultUITests/FocusVaultUITests/testGalleryMenuPlacement -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
       - if: always()
         run: |
           dir=$(xcrun simctl get_app_container "$UDID" com.sim360.focusvault data) || true
