@@ -74,6 +74,7 @@ final class FocusVaultUITests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         let tabs = app.buttons["vault-albums"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        sleep(3)
         keepScreenshot("expanded")
         let expandedY = tabs.frame.minY
         XCTAssertFalse(app.textFields["vault-search"].exists)
@@ -85,6 +86,7 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("vault-header-collapsed")
         app.buttons["视频"].tap()
         XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
+        sleep(3)
         keepScreenshot("video")
         tabs.tap()
         XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 8))
@@ -106,7 +108,14 @@ final class FocusVaultUITests: XCTestCase {
             }
             XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
         }
+        sleep(2)
         keepScreenshot("after-repeat")
+        scroll.swipeUp()
+        scroll.swipeDown()
+        scroll.swipeDown()
+        sleep(2)
+        keepScreenshot("restored")
+        XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
         XCUIDevice.shared.press(.home)
         sleep(3)
         app.activate()
@@ -749,3 +758,4 @@ final class FocusVaultUITests: XCTestCase {
         add(attachment)
     }
 }
+
