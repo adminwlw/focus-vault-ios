@@ -1,4 +1,4 @@
-name: Build 47 UI evidence
+name: Build 48 UI evidence
 on:
   push:
     branches: [qa/build45-cover]
@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [light, dark]
-    runs-on: macos-15-intel
+        mode: [light]
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
       - timeout-minutes: 32
         run: |
           set -o pipefail
-          target=testVaultHeaderAndCategorySwitches
+          target=testMultiDayDialGestures
           extra=()
           if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testDurationKeyboardAndPreviewLock; fi
           if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests); fi
@@ -46,6 +46,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 

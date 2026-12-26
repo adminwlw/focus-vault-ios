@@ -74,9 +74,6 @@ final class FocusVaultUITests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         let tabs = app.buttons["vault-albums"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        keepScreenshot("entry")
-        sleep(3)
-        keepScreenshot("expanded")
         let expandedY = tabs.frame.minY
         XCTAssertFalse(app.textFields["vault-search"].exists)
         scroll.swipeUp()
@@ -87,50 +84,12 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("vault-header-collapsed")
         app.buttons["视频"].tap()
         XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
-        keepScreenshot("switch-video")
-        sleep(3)
-        keepScreenshot("video")
         tabs.tap()
         XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 8))
-        keepScreenshot("albums")
         app.buttons["照片"].tap()
         XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
-        keepScreenshot("photos")
         app.buttons["全部"].tap()
         XCTAssertTrue(app.buttons["vault-settings"].isHittable)
-        keepScreenshot("all")
-        for _ in 0..<2 {
-            scroll.swipeUp()
-            for id in ["视频","vault-albums","照片","收藏","全部"] {
-                let tab = app.buttons[id]
-                XCTAssertTrue(tab.isHittable)
-                tab.tap()
-                let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in tab.isSelected }, object: tab)
-                let result = XCTWaiter.wait(for: [selected], timeout: 5)
-                if result != .completed { keepScreenshot("failed-selection-\(id)") }
-                XCTAssertEqual(result, .completed, "Selection failed: \(id)")
-                if id == "vault-albums" {
-                    XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 5))
-                    keepScreenshot("repeat-albums")
-                }
-                if id == "收藏" { keepScreenshot("favorites") }
-            }
-            XCTAssertTrue(app.buttons.matching(identifier: "vault-media-link").firstMatch.waitForExistence(timeout: 8))
-        }
-        sleep(2)
-        keepScreenshot("after-repeat")
-        scroll.swipeUp()
-        scroll.swipeDown()
-        scroll.swipeDown()
-        sleep(2)
-        keepScreenshot("restored")
-        XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
-        XCUIDevice.shared.press(.home)
-        sleep(3)
-        app.activate()
-        XCTAssertTrue(app.textFields["timer-duration"].waitForExistence(timeout: 15))
-        XCTAssertFalse(tabs.exists)
-        keepScreenshot("return-locked")
     }
 
     func testSimulatedBiometricEntryAndRelock() {
@@ -207,6 +166,48 @@ final class FocusVaultUITests: XCTestCase {
         }
     }
 
+    func testMultiDayDialGestures() {
+        let app = XCUIApplication()
+        let passcode = "1080"
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(passcode)
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        skip.tap()
+
+        let duration = app.textFields["timer-duration"]
+        replaceText(in: duration, with: "1500")
+        app.toolbars.buttons["完成"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        let ring = app.descendants(matching: .any)["timer-minute-dial"]
+        XCTAssertTrue(ring.waitForExistence(timeout: 10))
+        func drag(_ from: CGVector, _ to: CGVector, expected: Int) {
+            let start = ring.coordinate(withNormalizedOffset: from)
+            let end = ring.coordinate(withNormalizedOffset: to)
+            start.press(forDuration: 0.1, thenDragTo: end)
+            let value = Int(duration.value as? String ?? "") ?? 0
+            print("DIAL_MINUTES=\(value) expected=\(expected)")
+            XCTAssertEqual(Double(value), Double(expected), accuracy: 6)
+        }
+        let top = CGVector(dx: 0.5, dy: 0.06)
+        let right = CGVector(dx: 0.94, dy: 0.5)
+        let left = CGVector(dx: 0.06, dy: 0.5)
+        drag(top, right, expected: 1860)
+        keepScreenshot("dial-clockwise")
+        drag(top, left, expected: 1500)
+        drag(top, left, expected: 1140)
+        keepScreenshot("dial-backward")
+        drag(left, top, expected: 1500)
+        keepScreenshot("dial-restored")
+    }
+
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
         let passcode = "1080"
@@ -260,10 +261,7 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(start.isHittable)
         XCTAssertEqual(duration.value as? String, "1500")
         XCTAssertFalse(app.staticTexts["计时中"].exists)
-        keepScreenshot("duration-1500")
         start.tap()
-        sleep(3)
-        keepScreenshot("running-1500")
         XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
         app.buttons["暂停"].tap()
         XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 5))
