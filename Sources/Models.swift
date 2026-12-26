@@ -9,7 +9,7 @@ enum FocusPhase: String, Codable {
 
 struct FocusTimerState: Codable, Equatable {
     static let defaultMinutes = 25
-    static let maximumMinutes = 99_999
+    static let maximumMinutes = 999_999
     var taskName = "计时"
     var plannedSeconds = FocusTimerState.defaultMinutes * 60
     var remainingWhenPaused = FocusTimerState.defaultMinutes * 60
@@ -27,7 +27,7 @@ struct FocusTimerState: Codable, Equatable {
     }
 
     static func minutes(from input: String) -> Int? {
-        guard (1...5).contains(input.utf8.count),
+        guard (1...String(maximumMinutes).count).contains(input.utf8.count),
               input.utf8.allSatisfy({ (48...57).contains($0) }),
               let value = Int(input), (1...maximumMinutes).contains(value) else { return nil }
         return value

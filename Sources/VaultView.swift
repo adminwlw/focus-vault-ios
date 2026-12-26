@@ -234,38 +234,46 @@ struct VaultView: View {
         .accessibilityIdentifier(moving ? "vault-move-grid" : "vault-album-grid")
     }
 
+    // A different result set starts at the top. Ordinary updates and detail
+    // navigation keep the existing scroll view and its position.
+    private struct BrowserScope: Hashable {
+        let album: String?
+        let albumGrid: Bool
+        let media: VaultMediaKind?
+        let favorites: Bool
+        let date: VaultDateScope
+        let day: Date?
+    }
+
     private var browserScroll: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Color.clear.frame(height: 1).id("vault-browser-top")
-                        .onGeometryChange(for: Bool.self) { proxy in
-                            proxy.frame(in: .named("vault-scroll")).minY < -12
-                        } action: { compactHeader = $0 }
-                    if !isSelecting && !moving && vertical != .compact {
-                        VaultCounts(items: albumItems)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20).padding(.bottom, 8)
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Color.clear.frame(height: 1)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        proxy.frame(in: .named("vault-scroll")).minY < -12
+                    } action: { compactHeader = $0 }
+                if !isSelecting && !moving && vertical != .compact {
+                    VaultCounts(items: albumItems)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.bottom, 8)
+                }
+                Section {
+                    if (dateScope != .all || selectedDay != nil) && !showingAlbumGrid && !isSelecting {
+                        filterSummary
                     }
-                    Section {
-                        if (dateScope != .all || selectedDay != nil) && !showingAlbumGrid && !isSelecting {
-                            filterSummary
-                        }
-                        if showingAlbumGrid { albumBrowser }
-                        else { vaultContent }
-                    } header: {
-                        if !isSelecting && !moving {
-                            filterBar.background(.regularMaterial, in: Rectangle()).zIndex(2)
-                        }
+                    if showingAlbumGrid { albumBrowser }
+                    else { vaultContent }
+                } header: {
+                    if !isSelecting && !moving {
+                        filterBar.background(.regularMaterial, in: Rectangle()).zIndex(2)
                     }
                 }
             }
-            .coordinateSpace(name: "vault-scroll")
-            .onChange(of: selectedAlbum) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
-            .onChange(of: showingAlbumGrid) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
-            .onChange(of: mediaFilter) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
-            .onChange(of: favoritesOnly) { _ in reader.scrollTo("vault-browser-top", anchor: .top) }
         }
+        .coordinateSpace(name: "vault-scroll")
+        .id(BrowserScope(album: selectedAlbum, albumGrid: showingAlbumGrid,
+                         media: mediaFilter, favorites: favoritesOnly,
+                         date: dateScope, day: selectedDay))
     }
 
     private var navigationView: some View {
