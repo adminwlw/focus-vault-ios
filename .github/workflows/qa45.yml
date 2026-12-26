@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [light, timer]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +46,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 
