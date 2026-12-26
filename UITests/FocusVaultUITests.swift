@@ -54,6 +54,55 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("reinstall-unlocked")
     }
 
+    func testDeepPhotosToSingleVideo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-deep-scroll", "-ui-seed-video"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText("00837624")
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 12))
+        skip.tap()
+        replaceText(in: app.textFields["timer-duration"], with: "00837624")
+        app.buttons["timer-confirm-input"].tap()
+        XCTAssertTrue(app.navigationBars["私人空间"].waitForExistence(timeout: 20))
+        let scroll = app.scrollViews.firstMatch
+        let tabs = app.buttons["vault-albums"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        let expandedY = tabs.frame.minY
+        app.buttons["照片"].tap()
+        for attempt in 1...2 {
+            for _ in 0..<4 { scroll.swipeUp() }
+            XCTAssertLessThan(tabs.frame.minY, expandedY - 12)
+            keepScreenshot("deep-photos-\(attempt)")
+            app.buttons["视频"].tap()
+            let links = app.buttons.matching(identifier: "vault-media-link")
+            let video = links.matching(NSPredicate(format: "label CONTAINS %@", "UI测试视频")).firstMatch
+            XCTAssertTrue(video.waitForExistence(timeout: 10))
+            XCTAssertEqual(links.count, 1)
+            XCTAssertTrue(video.isHittable)
+            XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
+            XCTAssertGreaterThanOrEqual(video.frame.minY, tabs.frame.maxY)
+            XCTAssertLessThan(video.frame.minY, tabs.frame.maxY + 100)
+            XCTAssertLessThan(video.frame.maxY, app.frame.maxY - 50)
+            keepScreenshot("single-video-\(attempt)")
+            app.buttons["照片"].tap()
+            XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
+        }
+        scroll.swipeUp()
+        app.buttons["收藏"].tap()
+        XCTAssertTrue(app.staticTexts["没有符合条件的项目"].waitForExistence(timeout: 8))
+        XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
+        tabs.tap()
+        XCTAssertTrue(app.buttons["albums-create"].waitForExistence(timeout: 8))
+        XCTAssertEqual(tabs.frame.minY, expandedY, accuracy: 3)
+    }
+
     func testVaultHeaderAndCategorySwitches() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media", "-ui-seed-scroll"]
@@ -210,7 +259,7 @@ final class FocusVaultUITests: XCTestCase {
 
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
-        let passcode = "1080"
+        let passcode = "654321"
         app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
         launch(app)
         for id in ["setup-passcode", "setup-confirmation"] {
@@ -236,11 +285,15 @@ final class FocusVaultUITests: XCTestCase {
         let done = app.toolbars.buttons["完成"]
         let confirm = app.buttons["timer-confirm-input"]
         let keyboard = app.keyboards.firstMatch
-        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "1441"), (passcode, "1441"), ("1440", "1440")] {
+        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "1441"), ("123456", "123456"), (passcode, "123456"), ("1440", "1440")] {
             replaceText(in: duration, with: input)
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
             XCTAssertEqual(duration.value as? String, expected)
+            if input == "123456" {
+                XCTAssertTrue(app.staticTexts["timer-readout"].label.contains("2057:36:00"))
+                keepScreenshot("six-digit-done")
+            }
             if input == "1441" {
                 XCTAssertTrue(app.staticTexts["timer-readout"].label.contains("24:01:00"))
                 keepScreenshot("duration-1441")

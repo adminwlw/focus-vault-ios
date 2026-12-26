@@ -116,11 +116,11 @@ final class FocusVaultTests: XCTestCase {
     }
 
     func testDialReversesImmediatelyAtLimits() {
-        var dial = MinuteDial.Rotation(minutes: 99990, start: dialPoint(0), diameter: 200)
+        var dial = MinuteDial.Rotation(minutes: 999990, start: dialPoint(0), diameter: 200)
         dial.move(to: dialPoint(300), diameter: 200)
-        XCTAssertEqual(dial.minutes, 99999)
+        XCTAssertEqual(dial.minutes, 999999)
         dial.move(to: dialPoint(299), diameter: 200)
-        XCTAssertEqual(dial.minutes, 99998)
+        XCTAssertEqual(dial.minutes, 999998)
         dial = MinuteDial.Rotation(minutes: 10, start: dialPoint(0), diameter: 200)
         dial.move(to: dialPoint(-300), diameter: 200)
         XCTAssertEqual(dial.minutes, 1)
@@ -228,11 +228,11 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertEqual(restored, original)
     }
 
-    func testDurationAcceptsUpToFiveDigitsAcrossDays() {
-        for text in ["1", "25", "0090", "1234", "1440", "1441", "1500", "25000", "99999"] {
+    func testDurationAcceptsUpToSixDigitsAcrossDays() {
+        for text in ["1", "25", "0090", "1234", "1440", "1441", "1500", "25000", "99999", "100000", "123456", "999999", "000025"] {
             XCTAssertEqual(FocusTimerState.minutes(from: text), Int(text))
         }
-        for text in ["", "0", "100000", "000025", "00998877", "+30", "1.5", " 30"] {
+        for text in ["", "0", "1000000", "00998877", "+30", "1.5", " 30"] {
             XCTAssertNil(FocusTimerState.minutes(from: text))
         }
     }
