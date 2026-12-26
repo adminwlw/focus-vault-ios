@@ -84,17 +84,48 @@ final class FocusVaultTests: XCTestCase {
         XCTAssertTrue(auth.canDisplayDuration("60"))
     }
 
-    func testDialMapsClockwiseToOneDayWithoutWrapping() {
-        func read(_ x: CGFloat, _ y: CGFloat, _ previous: Int? = nil) -> Int? {
-            MinuteDial.minutes(at: CGPoint(x: x, y: y), diameter: 200, previous: previous)
+    private func dialPoint(_ minutes: CGFloat) -> CGPoint {
+        let angle = minutes * 2 * .pi / 1440
+        return CGPoint(x: 100 + 95 * sin(angle), y: 100 - 95 * cos(angle))
+    }
+
+    func testDialTurnsAcrossDaysAndReversesWithoutLifting() {
+        var dial = MinuteDial.Rotation(minutes: 1500, start: dialPoint(0), diameter: 200)
+        for step in 1...4320 {
+            dial.move(to: dialPoint(CGFloat(step)), diameter: 200)
+            XCTAssertEqual(dial.minutes, 1500 + step)
         }
-        XCTAssertEqual(read(100, 0), 1)
-        XCTAssertEqual(read(200, 100), 360)
-        XCTAssertEqual(read(100, 200), 720)
-        XCTAssertEqual(read(0, 100), 1080)
-        XCTAssertEqual(read(101, 0, 1439), 1440)
-        XCTAssertEqual(read(99, 0, 2), 1)
-        XCTAssertNil(read(100, 100))
+        for step in 1...5760 {
+            dial.move(to: dialPoint(CGFloat(-step)), diameter: 200)
+            XCTAssertEqual(dial.minutes, 5820 - step)
+        }
+    }
+
+    func testDialRetainsDaysOnRegripAndSmallDrags() {
+        var dial = MinuteDial.Rotation(minutes: 1500, start: dialPoint(1435), diameter: 200)
+        for sample in 1...100 {
+            dial.move(to: dialPoint(1435 + CGFloat(sample) / 10), diameter: 200)
+        }
+        XCTAssertEqual(dial.minutes, 1510)
+        dial = MinuteDial.Rotation(minutes: dial.minutes, start: dialPoint(725), diameter: 200)
+        dial.move(to: dialPoint(715), diameter: 200)
+        XCTAssertEqual(dial.minutes, 1500)
+        dial.move(to: CGPoint(x: 100, y: 100), diameter: 200)
+        dial.move(to: dialPoint(0), diameter: 200)
+        XCTAssertEqual(dial.minutes, 1500)
+    }
+
+    func testDialReversesImmediatelyAtLimits() {
+        var dial = MinuteDial.Rotation(minutes: 99990, start: dialPoint(0), diameter: 200)
+        dial.move(to: dialPoint(300), diameter: 200)
+        XCTAssertEqual(dial.minutes, 99999)
+        dial.move(to: dialPoint(299), diameter: 200)
+        XCTAssertEqual(dial.minutes, 99998)
+        dial = MinuteDial.Rotation(minutes: 10, start: dialPoint(0), diameter: 200)
+        dial.move(to: dialPoint(-300), diameter: 200)
+        XCTAssertEqual(dial.minutes, 1)
+        dial.move(to: dialPoint(-299), diameter: 200)
+        XCTAssertEqual(dial.minutes, 2)
     }
 
     func testDialFeedbackUsesVisibleTicksAndLimitsFastSwipes() {

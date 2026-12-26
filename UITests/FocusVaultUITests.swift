@@ -166,6 +166,48 @@ final class FocusVaultUITests: XCTestCase {
         }
     }
 
+    func testMultiDayDialGestures() {
+        let app = XCUIApplication()
+        let passcode = "1080"
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(passcode)
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        skip.tap()
+
+        let duration = app.textFields["timer-duration"]
+        replaceText(in: duration, with: "1500")
+        app.toolbars.buttons["完成"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        let ring = app.descendants(matching: .any)["timer-minute-dial"]
+        XCTAssertTrue(ring.waitForExistence(timeout: 10))
+        func drag(_ from: CGVector, _ to: CGVector, expected: Int) {
+            let start = ring.coordinate(withNormalizedOffset: from)
+            let end = ring.coordinate(withNormalizedOffset: to)
+            start.press(forDuration: 0.1, thenDragTo: end)
+            let value = Int(duration.value as? String ?? "") ?? 0
+            print("DIAL_MINUTES=\(value) expected=\(expected)")
+            XCTAssertEqual(Double(value), Double(expected), accuracy: 6)
+        }
+        let top = CGVector(dx: 0.5, dy: 0.06)
+        let right = CGVector(dx: 0.94, dy: 0.5)
+        let left = CGVector(dx: 0.06, dy: 0.5)
+        drag(top, right, expected: 1860)
+        keepScreenshot("dial-clockwise")
+        drag(top, left, expected: 1500)
+        drag(top, left, expected: 1140)
+        keepScreenshot("dial-backward")
+        drag(left, top, expected: 1500)
+        keepScreenshot("dial-restored")
+    }
+
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
         let passcode = "1080"
