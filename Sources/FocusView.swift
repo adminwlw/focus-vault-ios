@@ -330,7 +330,7 @@ struct FocusView: View {
     @ViewBuilder
     private var primaryControls: some View {
         if isEditable {
-            Button { applyDuration(start: true) } label: {
+            Button { confirmInput(start: true) } label: {
                 Label(store.state.phase == .finished ? L("再次计时") : L("开始计时"), systemImage: "play.fill")
             }
             .buttonStyle(SkyAction())
@@ -406,7 +406,7 @@ struct FocusView: View {
         applyDuration(start: false)
     }
 
-    private func confirmInput() {
+    private func confirmInput(start: Bool = false) {
         let input = durationInput
         if VaultAuthStore.isValidPasscode(input) {
             switch authStore.checkEntry(input) {
@@ -424,7 +424,7 @@ struct FocusView: View {
                 break
             }
         }
-        applyDuration(start: false)
+        applyDuration(start: start)
     }
 
     private func applyDuration(start: Bool) {
