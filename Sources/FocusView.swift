@@ -57,7 +57,7 @@ struct FocusView: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if focusedField == .duration {
-                        Button(L("确认")) { submitInput(start: false) }
+                        Button(L("确认")) { confirmInput() }
                             .fontWeight(.semibold)
                             .accessibilityIdentifier("timer-confirm-input")
                         Spacer()
@@ -317,7 +317,7 @@ struct FocusView: View {
                     let digits = newValue.filter { $0 >= "0" && $0 <= "9" }
                     if digits != newValue { durationInput = digits }
                 }
-                .onSubmit { submitInput(start: false) }
+                .onSubmit { finishDurationInput() }
                 .accessibilityIdentifier("timer-duration")
             Text(L("分钟")).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
         }
@@ -330,7 +330,7 @@ struct FocusView: View {
     @ViewBuilder
     private var primaryControls: some View {
         if isEditable {
-            Button { submitInput(start: true) } label: {
+            Button { applyDuration(start: true) } label: {
                 Label(store.state.phase == .finished ? L("再次计时") : L("开始计时"), systemImage: "play.fill")
             }
             .buttonStyle(SkyAction())
@@ -403,18 +403,12 @@ struct FocusView: View {
     }
 
     private func finishDurationInput() {
-        defer { cancelInput() }
-        guard !entryPractice, isEditable,
-              let minutes = FocusTimerState.minutes(from: durationInput),
-              authStore.canDisplayDuration(durationInput) else { return }
-        confirmedMinutes = minutes
+        applyDuration(start: false)
     }
 
-    private func submitInput(start: Bool) {
+    private func confirmInput() {
         let input = durationInput
-        // Only check fresh user input. An already confirmed duration isn't another attempt.
-        let fresh = !start || focusedField == .duration || dialDraft || input != String(confirmedMinutes)
-        if fresh && VaultAuthStore.isValidPasscode(input) {
+        if VaultAuthStore.isValidPasscode(input) {
             switch authStore.checkEntry(input) {
             case .unlocked:
                 entryPractice = false
@@ -430,7 +424,11 @@ struct FocusView: View {
                 break
             }
         }
-        guard !entryPractice, isEditable, let minutes = FocusTimerState.minutes(from: input) else {
+        applyDuration(start: false)
+    }
+
+    private func applyDuration(start: Bool) {
+        guard !entryPractice, isEditable, let minutes = FocusTimerState.minutes(from: durationInput) else {
             if entryPractice { practiceError = true }
             cancelInput()
             return

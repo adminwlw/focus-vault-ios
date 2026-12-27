@@ -1,4 +1,4 @@
-name: Build 49 UI evidence
+name: Build 50 UI evidence
 on:
   push:
     branches: [qa/build45-cover]
@@ -10,12 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         mode: [timer]
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
           bash .github/generate-project.sh
           mkdir evidence
           xcrun simctl list devices available -j > devices.json
@@ -32,7 +32,7 @@ jobs:
         run: |
           set -o pipefail
           target=testDeepPhotosToSingleVideo
-          extra=()
+          extra=(-only-testing:FocusVaultTests)
           if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testDurationKeyboardAndPreviewLock; fi
           if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches); fi
           xcodebuild test "${extra[@]}" -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
@@ -46,6 +46,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 
