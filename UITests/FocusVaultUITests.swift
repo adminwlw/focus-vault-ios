@@ -284,6 +284,10 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
         keepScreenshot("matching-duration")
+        app.buttons["计时结束提醒"].tap()
+        let disable = app.alerts.buttons["关闭提醒"]
+        if disable.waitForExistence(timeout: 5) { disable.tap() }
+        else { app.alerts.buttons["取消"].tap() }
         start.tap()
         XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
         XCTAssertEqual(duration.value as? String, passcode)
@@ -379,6 +383,10 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
         keepScreenshot("matching-duration")
+        app.buttons["计时结束提醒"].tap()
+        let disable = app.alerts.buttons["关闭提醒"]
+        if disable.waitForExistence(timeout: 5) { disable.tap() }
+        else { app.alerts.buttons["取消"].tap() }
         start.tap()
         XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
         XCTAssertEqual(duration.value as? String, passcode)
@@ -887,3 +895,4 @@ final class FocusVaultUITests: XCTestCase {
         add(attachment)
     }
 }
+
