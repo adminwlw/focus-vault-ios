@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [timer]
+        mode: [timer, light]
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -31,8 +31,8 @@ jobs:
       - timeout-minutes: 32
         run: |
           set -o pipefail
-          target=testDeepPhotosToSingleVideo
-          extra=(-only-testing:FocusVaultTests)
+          target=testMultiDayDialGestures
+          extra=()
           if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testDurationKeyboardAndPreviewLock; fi
           if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches); fi
           xcodebuild test "${extra[@]}" -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
@@ -46,6 +46,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 

@@ -52,11 +52,6 @@ struct SettingsView: View {
                     if timerStore.remindersEnabled {
                         Toggle(L("响铃"), isOn: $timerStore.options.sound)
                         Toggle(L("App 内振动"), isOn: $timerStore.options.vibration)
-                        Picker(L("提醒时长"), selection: $timerStore.options.continuous) {
-                            Text(L("直到手动停止")).tag(true)
-                            Text(L("24 秒")).tag(false)
-                        }
-                        LabeledContent(L("稍后提醒"), value: L("5 分钟"))
                         Text(reminderHelp).font(.footnote).foregroundStyle(.secondary)
                         if timerStore.notificationsDenied || (timerStore.alarmFallback && timerStore.options.useSystemAlarm) {
                             if timerStore.notificationsDenied {

@@ -219,23 +219,12 @@ final class FocusTimerStore: ObservableObject {
         if state.phase == .finished { alerts?.show(options: options) }
     }
 
-    func handleReminder(_ identifier: String, snooze: Bool) async {
+    func handleReminder(_ identifier: String) {
         guard alerts?.matches(identifier) == true else { return }
-        if snooze {
-            snoozeAlert()
-            await alerts?.waitForScheduling()
-        } else {
-            stopAlert()
-        }
+        stopAlert()
     }
 
     func stopAlert() {
         reset()
-    }
-
-    func snoozeAlert() {
-        reset()
-        configure(taskName: state.taskName, seconds: 5 * 60)
-        start()
     }
 }

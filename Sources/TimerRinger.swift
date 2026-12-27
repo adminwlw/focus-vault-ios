@@ -38,7 +38,7 @@ final class TimerRinger: NSObject {
         pulse = Task { [weak self] in
             let deadline = Date().addingTimeInterval(24)
             while !Task.isCancelled {
-                if !options.continuous && Date() >= deadline {
+                if Date() >= deadline {
                     FocusTimerStore.shared.stopAlert()
                     return
                 }
@@ -119,9 +119,6 @@ private struct TimerFinishedView: View {
                 }
                 .buttonStyle(SkyAction())
                 .accessibilityIdentifier("timer-alert-stop")
-                Button(L("5 分钟后提醒")) { FocusTimerStore.shared.snoozeAlert() }
-                    .buttonStyle(SkyAction(primary: false))
-                    .accessibilityIdentifier("timer-alert-snooze")
             }
             .frame(maxWidth: 460).padding(.bottom, 16)
         }

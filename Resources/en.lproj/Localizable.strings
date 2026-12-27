@@ -90,10 +90,6 @@
 "提醒" = "Alerts";
 "响铃" = "Sound";
 "App 内振动" = "In-App Vibration";
-"提醒时长" = "Duration";
-"直到手动停止" = "Until Stopped";
-"24 秒" = "24 Seconds";
-"稍后提醒" = "Snooze";
 "5 分钟" = "5 Minutes";
 "后台提醒或通知声音不可用，请在系统设置中检查权限。" = "Background alerts or notification sounds are unavailable. Check permissions in Settings.";
 "打开系统设置" = "Open Settings";
@@ -104,7 +100,6 @@
 "开始" = "Start";
 "第 %@ 次" = "Lap %@";
 "停止" = "Stop";
-"5 分钟后提醒" = "Snooze for 5 Minutes";
 "计时结束" = "Timer Finished";
 "处理计时提醒" = "Handle Timer Alert";
 "计时标识" = "Timer ID";
