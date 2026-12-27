@@ -284,19 +284,16 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
         keepScreenshot("matching-duration")
-        app.buttons["计时结束提醒"].tap()
-        let disable = app.alerts.buttons["关闭提醒"]
-        if disable.waitForExistence(timeout: 5) { disable.tap() }
-        else { app.alerts.buttons["取消"].tap() }
         start.tap()
-        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
-        XCTAssertEqual(duration.value as? String, passcode)
-        app.buttons["结束"].tap()
+        XCTAssertTrue(vault.waitForExistence(timeout: 20))
+        keepScreenshot("saved-start-vault")
+        app.buttons["vault-lock"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         replaceText(in: duration, with: passcode)
         start.tap()
-        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
-        app.buttons["结束"].tap()
+        XCTAssertTrue(vault.waitForExistence(timeout: 20))
+        keepScreenshot("direct-start-vault")
+        app.buttons["vault-lock"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         replaceText(in: duration, with: passcode)
         confirm.tap()
@@ -383,19 +380,17 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
         keepScreenshot("matching-duration")
-        app.buttons["计时结束提醒"].tap()
-        let disable = app.alerts.buttons["关闭提醒"]
-        if disable.waitForExistence(timeout: 5) { disable.tap() }
-        else { app.alerts.buttons["取消"].tap() }
+        let vault = app.navigationBars["私人空间"]
         start.tap()
-        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
-        XCTAssertEqual(duration.value as? String, passcode)
-        app.buttons["结束"].tap()
+        XCTAssertTrue(vault.waitForExistence(timeout: 20))
+        keepScreenshot("saved-start-vault")
+        app.buttons["vault-lock"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         replaceText(in: duration, with: passcode)
         start.tap()
-        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
-        app.buttons["结束"].tap()
+        XCTAssertTrue(vault.waitForExistence(timeout: 20))
+        keepScreenshot("direct-start-vault")
+        app.buttons["vault-lock"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         replaceText(in: duration, with: passcode)
         confirm.tap()
@@ -895,4 +890,3 @@ final class FocusVaultUITests: XCTestCase {
         add(attachment)
     }
 }
-

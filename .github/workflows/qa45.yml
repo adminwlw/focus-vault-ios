@@ -32,7 +32,7 @@ jobs:
         run: |
           set -o pipefail
           target=testMultiDayDialGestures
-          extra=()
+          extra=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testMultiDayDialGestures)
           if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testMatchingMinutes; fi
           if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches); fi
           xcodebuild test "${extra[@]}" -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'

@@ -238,7 +238,7 @@
 "请先在系统设置中启用面容 ID 或触控 ID。当前仍可使用原口令。" = "Enable Face ID or Touch ID in Settings first. Your original passcode still works.";
 "快捷认证" = "Biometric Access";
 "进入私人空间" = "Opening Private Space";
-"在时长框输入完整口令，再点“确认”。" = "Enter your full passcode in the duration field, then tap Confirm.";
+"在时长框输入完整口令，点“确认”或“开始计时”进入私人空间。" = "Enter your full passcode in the duration field, then tap Confirm or Start Timer to open your private space.";
 "普通分钟数用于计时。口令输错后连续重试会短暂等待，稍后再试即可。" = "Regular minute values start the timer. Repeated incorrect passcodes cause a brief delay. Try again after waiting.";
 "开启快捷认证后可长按计时圆环。认证只由你主动触发。" = "Once biometric access is enabled, long-press the timer ring. Authentication happens only when you request it.";
 "照片和视频" = "Photos and Videos";
