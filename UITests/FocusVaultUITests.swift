@@ -380,7 +380,6 @@ final class FocusVaultUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
-        let vault = app.navigationBars["私人空间"]
         keepScreenshot("matching-duration")
         let vault = app.navigationBars["私人空间"]
         start.tap()
@@ -892,4 +891,3 @@ final class FocusVaultUITests: XCTestCase {
         add(attachment)
     }
 }
-
