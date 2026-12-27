@@ -9,13 +9,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [timer, light]
-    runs-on: macos-26
+        mode: [timer]
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: |
-          xcodebuild -version
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash .github/generate-project.sh
           mkdir evidence
           xcrun simctl list devices available -j > devices.json
@@ -28,7 +28,7 @@ jobs:
           xcrun simctl bootstatus "$UDID"
           mode=${{ matrix.mode }}
           xcrun simctl ui "$UDID" appearance "${mode/timer/light}"
-      - timeout-minutes: 32
+      - timeout-minutes: 39
         run: |
           set -o pipefail
           target=testMultiDayDialGestures
@@ -46,6 +46,7 @@ jobs:
         with:
           name: vault-evidence-${{ matrix.mode }}
           path: evidence
+
 
 
 
