@@ -7,9 +7,8 @@ struct TimerAlertOptions: Equatable, Codable {
     var enabled = true
     var sound = true
     var vibration = true
-    var continuous = true
 
-    var useSystemAlarm: Bool { enabled && sound && continuous }
+    var useSystemAlarm: Bool { enabled && sound }
 }
 
 // Each arm gets a new identifier, including after pause/resume. A late permission
@@ -28,9 +27,8 @@ final class TimerAlerts {
         id = UserDefaults.standard.string(forKey: key).flatMap(UUID.init(uuidString:))
         center.delegate = TimerNotificationDelegate.shared
         let stop = UNNotificationAction(identifier: "stop", title: L("停止"))
-        let later = UNNotificationAction(identifier: "snooze", title: L("5 分钟后提醒"))
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: "timer-complete", actions: [stop, later],
+            UNNotificationCategory(identifier: "timer-complete", actions: [stop],
                                    intentIdentifiers: [], options: [])
         ])
     }
@@ -143,7 +141,6 @@ final class TimerAlerts {
         arm(at: Date(), options: options, requestPermission: false)
     }
 
-    func waitForScheduling() async { await pending?.value }
 }
 
 @available(iOS 26.0, *)
@@ -152,22 +149,19 @@ private struct TimerAlarmMetadata: AlarmMetadata {}
 @available(iOS 26.0, *)
 private enum SystemTimerAlarm {
     static func schedule(_ id: UUID, at date: Date) async throws {
-        let later = AlarmButton(text: "5 分钟后提醒", textColor: .white, systemImageName: "clock.arrow.circlepath")
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
-            alert = AlarmPresentation.Alert(title: "计时结束", secondaryButton: later, secondaryButtonBehavior: .custom)
+            alert = AlarmPresentation.Alert(title: "计时结束")
         } else {
             alert = AlarmPresentation.Alert(
                 title: "计时结束",
-                stopButton: AlarmButton(text: "停止", textColor: .white, systemImageName: "stop.fill"),
-                secondaryButton: later, secondaryButtonBehavior: .custom)
+                stopButton: AlarmButton(text: "停止", textColor: .white, systemImageName: "stop.fill"))
         }
         let attributes = AlarmAttributes<TimerAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert), metadata: TimerAlarmMetadata(), tintColor: .blue)
         let configuration = AlarmManager.AlarmConfiguration<TimerAlarmMetadata>.alarm(
             schedule: .fixed(date), attributes: attributes,
-            stopIntent: TimerAlarmAction(id: id, snooze: false),
-            secondaryIntent: TimerAlarmAction(id: id, snooze: true))
+            stopIntent: TimerAlarmAction(id: id))
         _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
     }
 }
@@ -179,20 +173,15 @@ struct TimerAlarmAction: LiveActivityIntent {
     static var openAppWhenRun: Bool { false }
 
     @Parameter(title: "计时标识") var identifier: String
-    @Parameter(title: "稍后提醒") var snooze: Bool
 
     init() {}
 
-    init(id: UUID, snooze: Bool) {
+    init(id: UUID) {
         identifier = id.uuidString
-        self.snooze = snooze
     }
 
     func perform() async throws -> some IntentResult {
-        if snooze, let id = UUID(uuidString: identifier) {
-            try? AlarmManager.shared.stop(id: id)
-        }
-        await FocusTimerStore.shared.handleReminder(identifier, snooze: snooze)
+        await FocusTimerStore.shared.handleReminder(identifier)
         return .result()
     }
 }
@@ -203,7 +192,7 @@ private final class TimerNotificationDelegate: NSObject, UNUserNotificationCente
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse) async {
         let identifier = response.notification.request.identifier
-        await FocusTimerStore.shared.handleReminder(identifier, snooze: response.actionIdentifier == "snooze")
+        await FocusTimerStore.shared.handleReminder(identifier)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

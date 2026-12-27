@@ -243,8 +243,18 @@ final class FocusVaultTests: XCTestCase {
         }
     }
 
+    func testLegacyReminderOptionsUseDefaultDuration() throws {
+        for continuous in [true, false] {
+            let data = Data(#"{"enabled":true,"sound":true,"vibration":false,"continuous":\#(continuous)}"#.utf8)
+            let options = try JSONDecoder().decode(TimerAlertOptions.self, from: data)
+            XCTAssertTrue(options.useSystemAlarm)
+            XCTAssertFalse(options.vibration)
+            XCTAssertNil((try JSONSerialization.jsonObject(with: JSONEncoder().encode(options)) as? [String: Any])?["continuous"])
+        }
+    }
+
     @MainActor
-    func testTimerSnoozeReplacesFinishedSessionAndStopClearsIt() throws {
+    func testTimerStopClearsFinishedSession() throws {
         let defaults = UserDefaults.standard
         let key = "focus-timer-state-v1"
         let previous = defaults.data(forKey: key)
@@ -255,14 +265,10 @@ final class FocusVaultTests: XCTestCase {
         let timer = FocusTimerStore(nowProvider: { now }, deliverAlerts: false)
         timer.configure(taskName: "测试", seconds: 60)
         timer.start()
-        let oldID = try XCTUnwrap(timer.state.sessionID)
+        XCTAssertNotNil(timer.state.sessionID)
         now.addTimeInterval(60)
         timer.refresh()
         XCTAssertEqual(timer.state.phase, .finished)
-        timer.snoozeAlert()
-        XCTAssertEqual(timer.remainingSeconds, 300)
-        XCTAssertEqual(timer.state.phase, .running)
-        XCTAssertNotEqual(oldID, timer.state.sessionID)
         timer.stopAlert()
         XCTAssertEqual(timer.state.phase, .idle)
         XCTAssertNil(timer.state.endDate)
