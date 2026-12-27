@@ -285,7 +285,7 @@ final class FocusVaultUITests: XCTestCase {
         let done = app.toolbars.buttons["完成"]
         let confirm = app.buttons["timer-confirm-input"]
         let keyboard = app.keyboards.firstMatch
-        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "1441"), ("123456", "123456"), (passcode, "123456"), ("1440", "1440")] {
+        for (input, expected) in [("60", "60"), ("0", "60"), ("1441", "1441"), ("123456", "123456"), (passcode, passcode), ("1440", "1440")] {
             replaceText(in: duration, with: input)
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
@@ -332,8 +332,19 @@ final class FocusVaultUITests: XCTestCase {
         replaceText(in: duration, with: passcode)
         done.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(duration.value as? String, "25")
+        XCTAssertEqual(duration.value as? String, passcode)
         XCTAssertTrue(start.isHittable)
+        keepScreenshot("matching-duration")
+        start.tap()
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
+        XCTAssertEqual(duration.value as? String, passcode)
+        app.buttons["结束"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        replaceText(in: duration, with: passcode)
+        start.tap()
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
+        app.buttons["结束"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
         replaceText(in: duration, with: passcode)
         confirm.tap()
         let photo = app.buttons.matching(identifier: "vault-media-link").firstMatch
