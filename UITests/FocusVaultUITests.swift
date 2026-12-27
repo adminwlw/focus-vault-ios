@@ -257,6 +257,50 @@ final class FocusVaultUITests: XCTestCase {
         keepScreenshot("dial-restored")
     }
 
+    func testMatchingMinutes() {
+        let app = XCUIApplication()
+        let passcode = "654321"
+        app.launchArguments = ["-ui-reset-state", "-ui-seed-media"]
+        launch(app)
+        for id in ["setup-passcode", "setup-confirmation"] {
+            let field = app.secureTextFields[id]
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(passcode)
+        }
+        app.buttons["setup-create"].tap()
+        let skip = app.buttons["暂不练习"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        skip.tap()
+
+        let duration = app.textFields["timer-duration"]
+        let start = app.buttons["timer-start"]
+        let done = app.toolbars.buttons["完成"]
+        let keyboard = app.keyboards.firstMatch
+        let confirm = app.buttons["timer-confirm-input"]
+        replaceText(in: duration, with: passcode)
+        done.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(duration.value as? String, passcode)
+        XCTAssertTrue(start.isHittable)
+        keepScreenshot("matching-duration")
+        start.tap()
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
+        XCTAssertEqual(duration.value as? String, passcode)
+        app.buttons["结束"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        replaceText(in: duration, with: passcode)
+        start.tap()
+        XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 10))
+        app.buttons["结束"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        replaceText(in: duration, with: passcode)
+        confirm.tap()
+        let photo = app.buttons.matching(identifier: "vault-media-link").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 12))
+        keepScreenshot("confirmed-vault")
+    }
+
     func testDurationKeyboardAndPreviewLock() {
         let app = XCUIApplication()
         let passcode = "654321"
