@@ -1,67 +1,270 @@
-name: Build 50 UI evidence
+name: Build 51 signed-off simulator revision
+
 on:
   push:
     branches: [qa/build45-cover]
+
 permissions:
   contents: read
+
 jobs:
-  verify:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+
+      - name: Generate Xcode project
+        run: bash .github/generate-project.sh
+
+      - name: Verify approved 89D artwork
+        run: |
+          ICON=Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          echo "ca8231474b037b85d93891bb61aa3d63f29df551ae954d80533eec7d00d42ad1  $ICON" | shasum -a 256 -c -
+          cmp "$ICON" Resources/Assets.xcassets/TimeDen89D.imageset/TimeDen89D.png
+
+      - name: Build device app without signing
+        id: device_build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -project FocusVault.xcodeproj \
+            -scheme FocusVault \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee build/device-build.log
+
+      - name: Package IPA
+        if: steps.device_build.outcome == 'success'
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/FocusVault.app"
+          test -d "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "0.4.17"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "51"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Time Den"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/en.lproj/InfoPlist.strings")" = "Time Den"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hans.lproj/InfoPlist.strings")" = "时光独享"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/zh-Hant.lproj/InfoPlist.strings")" = "時光獨享"
+          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          /usr/libexec/PlistBuddy -c 'Print :NSAlarmKitUsageDescription' "$APP_PATH/Info.plist" >/dev/null
+          test -s "$APP_PATH/TimerAlert.wav"
+          test -s "$APP_PATH/Assets.car"
+          test -s "$APP_PATH/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP_PATH/PrivacyInfo.xcprivacy"
+          compgen -G "$APP_PATH/AppIcon*.png" >/dev/null
+          ditto -c -k --sequesterRsrc --keepParent build/Payload build/TimeDen-0.4.17-unsigned.ipa
+          shasum -a 256 build/TimeDen-0.4.17-unsigned.ipa > build/TimeDen-0.4.17-unsigned.ipa.sha256
+
+      - name: Upload IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-iOS-0.4.17-build-51
+          path: |
+            build/TimeDen-0.4.17-unsigned.ipa
+            build/TimeDen-0.4.17-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Check timer keyboard and passcode protection
+        if: contains(github.event.head_commit.message, '[timer-tests]')
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/timer-devices.json
+          UDID=$(python3 -c 'import json; d=json.load(open("build/timer-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
+            -parallel-testing-enabled NO -only-testing:FocusVaultTests/FocusVaultTests/testFourDigitCodesPreserveZerosAndKeepExistingMediaKey -only-testing:FocusVaultUITests/FocusVaultUITests/testDurationKeyboardAndPreviewLock \
+            -resultBundlePath build/Timer.xcresult 2>&1 | tee build/timer.log
+
+      # Keep targeted simulator coverage tied to explicit storage-test commits.
+      # Lock-test runs omit the larger gallery and unit-test batch.
+      - name: Check local storage, authentication and gallery
+        if: contains(github.event.head_commit.message, '[storage-tests]') || contains(github.event.head_commit.message, '[lock-tests]')
+        env:
+          LOCK_ONLY: ${{ contains(github.event.head_commit.message, '[lock-tests]') }}
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/storage-devices.json
+          UDID=$(python3 -c 'import json; d=json.load(open("build/storage-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
+          xcrun simctl bootstatus "$UDID" -b
+          echo "STORAGE_DEVICE=$UDID" >> "$GITHUB_ENV"
+          extra=()
+          if [[ "$LOCK_ONLY" != 'true' ]]; then
+            extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testGalleryMenuPlacement)
+          fi
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultLocksWithManagementOpen -only-testing:FocusVaultUITests/FocusVaultUITests/testSimulatedBiometricEntryAndRelock -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches "${extra[@]}" \
+            -resultBundlePath build/Storage.xcresult 2>&1 | tee build/storage.log
+
+      - name: Inspect simulator process on test failure
+        if: failure() && env.STORAGE_DEVICE != ''
+        run: |
+          xcrun simctl spawn "$STORAGE_DEVICE" log show --last 12m --style compact --predicate 'process == "FocusVault" OR (process == "runningboardd" AND eventMessage CONTAINS "com.sim360.focusvault")' 2>/dev/null | tail -100 || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/FocusVault-*.ips; do
+            if test -f "$report"; then head -c 9000 "$report"; fi
+          done
+
+      - name: Verify English and Chinese interfaces
+        if: inputs.run_tests == true
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/localization-devices.json
+          UDID=$(python3 -c 'import json; d=json.load(open("build/localization-devices.json")); print(next(x["udid"] for name in ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"] for r,g in d["devices"].items() if "iOS-" in r for x in g if x["name"] == name))')
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests/LocalizationUITests \
+            -resultBundlePath build/Localization.xcresult 2>&1 | tee build/localization.log
+
+      - name: Export localized screenshots
+        if: always() && inputs.run_tests == true
+        run: |
+          mkdir -p build/localization-screens
+          if test -d build/Localization.xcresult; then
+            xcrun xcresulttool export attachments --path build/Localization.xcresult --output-path build/localization-screens
+          fi
+
+      - name: Upload localization evidence
+        if: always() && inputs.run_tests == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeDen-localization-${{ github.run_id }}
+          path: |
+            build/localization.log
+            build/localization-screens
+          retention-days: 7
+
+      - name: Run unit tests
+        if: inputs.run_tests == true
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcrun simctl list devices available -j > build/devices.json
+          UDID=$(python3 - <<'PY'
+          import json
+          devices = json.load(open('build/devices.json'))['devices']
+          choices = [d for runtime, group in devices.items() if 'iOS-' in runtime for d in group if d['name'].startswith('iPhone')]
+          for name in ['iPhone SE (3rd generation)', 'iPhone 16 Pro', 'iPhone 16 Pro Max']:
+              if any(d['name'] == name for d in choices):
+                  print(next(d['udid'] for d in choices if d['name'] == name))
+                  break
+          else:
+              print(choices[0]['udid'])
+          PY
+          )
+          echo "TEST_DEVICE=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test \
+            -project FocusVault.xcodeproj \
+            -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 240 -parallel-testing-enabled NO \
+            -only-testing:FocusVaultTests \
+            -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/tests.log
+
+      - name: Upload unit test log
+        if: always() && inputs.run_tests == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusVault-unit-log-${{ github.run_id }}
+          path: build/tests.log
+          retention-days: 7
+
+      - name: Verify reinstall, timer keyboard, gallery, import and background lock
+        if: steps.tests.outcome == 'success'
+        run: |
+          set -o pipefail
+          xcrun simctl addmedia "$TEST_DEVICE" Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,id=$TEST_DEVICE" -destination-timeout 240 \
+            -parallel-testing-enabled NO \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testDurationKeyboardAndPreviewLock \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testFirstRunTimerAndVaultFlowFitsScreen \
+            -only-testing:FocusVaultUITests/FocusVaultUITests/testReinstallWithRetainedKeychain \
+            -resultBundlePath build/Reinstall.xcresult 2>&1 | tee build/reinstall.log
+      - name: Export reinstall evidence
+        if: always() && steps.tests.outcome == 'success'
+        run: |
+          mkdir -p build/reinstall-screens
+          if test -d build/Reinstall.xcresult; then
+            xcrun xcresulttool export attachments --path build/Reinstall.xcresult --output-path build/reinstall-screens
+          fi
+      - name: Upload reinstall evidence
+        if: always() && steps.tests.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusVault-reinstall-${{ github.run_id }}
+          path: |
+            build/reinstall.log
+            build/reinstall-screens/*png
+            build/reinstall-screens/manifest.json
+          retention-days: 7
+
+      - name: Check build and unit tests
+        if: steps.device_build.outcome != 'success' || (inputs.run_tests == true && steps.tests.outcome != 'success')
+        run: exit 1
+
+  ui:
+    if: inputs.run_tests == true
+    needs: build
+    runs-on: macos-15-intel-intel
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        mode: [timer]
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+        device: ['iPhone SE (3rd generation)', 'iPhone 16 Pro Max']
+        appearance: [light, dark]
+    env:
+      DEVICE: ${{ matrix.device }}
+      APPEARANCE: ${{ matrix.appearance }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Prepare Xcode project
+        run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash .github/generate-project.sh
-          mkdir evidence
-          xcrun simctl list devices available -j > devices.json
-          id=$(python3 -c 'import json;print(next(d["udid"] for r,g in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in r for d in g if d["name"] in ["iPhone 17","iPhone 16"]))')
-          echo "UDID=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id" || true
-      - name: Check boot and set ${{ matrix.mode }} appearance
-        timeout-minutes: 8
-        run: |
-          xcrun simctl bootstatus "$UDID"
-          mode=${{ matrix.mode }}
-          xcrun simctl ui "$UDID" appearance "${mode/timer/light}"
-      - timeout-minutes: 39
+          mkdir -p build
+      - name: Run interface tests
         run: |
           set -o pipefail
-          target=testMultiDayDialGestures
-          extra=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testMultiDayDialGestures)
-          if [[ "${{ matrix.mode }}" == "timer" ]]; then target=testMatchingMinutes; fi
-          if [[ "${{ matrix.mode }}" == "light" ]]; then extra+=(-only-testing:FocusVaultTests -only-testing:FocusVaultUITests/FocusVaultUITests/testVaultHeaderAndCategorySwitches); fi
-          xcodebuild test "${extra[@]}" -scheme FocusVault -project FocusVault.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:FocusVaultUITests/FocusVaultUITests/$target -resultBundlePath Result.xcresult 2>&1 | tee evidence/run.log | grep -E 'error:|Test Case|Testing| t =|passed|failed'
-      - if: always()
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl addmedia "$DEVICE" Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          xcrun simctl ui "$DEVICE" appearance "$APPEARANCE"
+          xcodebuild test -project FocusVault.xcodeproj -scheme FocusVault \
+            -destination "platform=iOS Simulator,name=$DEVICE,OS=latest" \
+            -parallel-testing-enabled NO -only-testing:FocusVaultUITests \
+            -resultBundlePath build/UI.xcresult 2>&1 | tee build/ui.log
+      - name: Export UI test screenshots
+        if: always()
         run: |
-          dir=$(xcrun simctl get_app_container "$UDID" com.sim360.focusvault data) || true
-          cp "$dir"/Documents/qa-*.png evidence/ || true
-          xcrun xcresulttool export attachments --path Result.xcresult --output-path evidence/screens || true
-      - if: always()
+          mkdir -p build/screens
+          if test -d build/UI.xcresult; then
+            xcrun xcresulttool export attachments --path build/UI.xcresult --output-path build/screens
+          fi
+      - name: Upload UI test results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vault-evidence-${{ matrix.mode }}
-          path: evidence
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+          name: FocusVault-UI-${{ matrix.device }}-${{ matrix.appearance }}
+          path: |
+            build/ui.log
+            build/screens
+          retention-days: 7
